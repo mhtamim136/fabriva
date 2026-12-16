@@ -1,0 +1,82 @@
+using ExportDocTrackerPlatform.DAL.EF;
+using ExportDocTrackerPlatform.DAL.Model;
+using Microsoft.EntityFrameworkCore;
+
+namespace ExportDocTrackerPlatform.DAL.Repositories
+{
+    public class UserRepository : IUserRepository
+    {
+        private readonly AppDbContext _context;
+
+        public UserRepository(AppDbContext context)
+        {
+            _context = context;
+        }
+
+        public async Task<List<User>> GetAllWithProfileAsync()
+        {
+            return await _context.Users
+                .AsNoTracking()
+                .Include(u => u.UserProfile)
+                .OrderBy(u => u.role)
+                .ThenBy(u => u.email)
+                .ToListAsync();
+        }
+
+        public async Task<User?> GetByIdAsync(Guid id, bool includeProfile = false, bool asNoTracking = true)
+        {
+            IQueryable<User> query = _context.Users;
+            if (asNoTracking)
+            {
+                query = query.AsNoTracking();
+            }
+            if (includeProfile)
+            {
+                query = query.Include(u => u.UserProfile);
+            }
+
+            return await query.FirstOrDefaultAsync(u => u.id == id);
+        }
+
+        public async Task<User?> GetByEmailAsync(string normalizedEmail, bool includeProfile = false, bool asNoTracking = false)
+        {
+            IQueryable<User> query = _context.Users;
+            if (asNoTracking)
+            {
+                query = query.AsNoTracking();
+            }
+            if (includeProfile)
+            {
+                query = query.Include(u => u.UserProfile);
+            }
+
+            return await query.FirstOrDefaultAsync(u => u.email == normalizedEmail);
+        }
+
+        public async Task<bool> ExistsByEmailAsync(string normalizedEmail)
+        {
+            return await _context.Users.AnyAsync(u => u.email == normalizedEmail);
+        }
+
+        public async Task AddAsync(User user)
+        {
+            await _context.Users.AddAsync(user);
+        }
+
+        public async Task<UserProfile?> GetProfileByUserIdAsync(Guid userId, bool asNoTracking = true)
+        {
+            IQueryable<UserProfile> query = _context.Profiles;
+            if (asNoTracking)
+            {
+                query = query.AsNoTracking();
+            }
+
+            return await query.FirstOrDefaultAsync(p => p.user_id == userId);
+        }
+
+        public async Task SaveChangesAsync()
+        {
+            await _context.SaveChangesAsync();
+        }
+    }
+}

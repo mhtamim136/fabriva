@@ -1,0 +1,163 @@
+﻿using ExportDocTrackerPlatform.DAL.Model;
+using Microsoft.EntityFrameworkCore;
+
+namespace ExportDocTrackerPlatform.DAL.EF
+{
+    public class AppDbContext : DbContext
+    {
+        public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+        {
+        }
+
+        public DbSet<User> Users { get; set; }
+        public DbSet<UserProfile> Profiles { get; set; }
+        public DbSet<Buyer> Buyers { get; set; }
+        public DbSet<ExportOrder> ExportOrders { get; set; }
+        public DbSet<Shipment> Shipments { get; set; }
+        public DbSet<Document> Documents { get; set; }
+        public DbSet<ShipmentDocument> ShipmentDocuments { get; set; }
+        public DbSet<DocumentVerification> DocumentVerifications { get; set; }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+
+            // User - UserProfile (1:1)
+            modelBuilder.Entity<User>(entity =>
+            {
+                entity.HasIndex(u => u.email).IsUnique();
+                entity.Property(u => u.role)
+                    .HasConversion<string>()
+                    .HasMaxLength(30);
+
+                entity.HasOne(u => u.UserProfile)
+                    .WithOne(p => p.User)
+                    .HasForeignKey<UserProfile>(p => p.user_id)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<UserProfile>(entity =>
+            {
+                entity.HasIndex(p => p.user_id).IsUnique();
+            });
+
+            // User - Buyer (1:0..1)
+            modelBuilder.Entity<Buyer>(entity =>
+            {
+                entity.HasOne(b => b.User)
+                    .WithOne(u => u.Buyer)
+                    .HasForeignKey<Buyer>(b => b.user_id)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(b => b.user_id)
+                    .IsUnique()
+                    .HasFilter("[user_id] IS NOT NULL");
+            });
+
+            // Buyer - ExportOrder (1:N)
+            modelBuilder.Entity<ExportOrder>(entity =>
+            {
+                entity.HasIndex(o => o.order_number).IsUnique();
+                entity.Property(o => o.status)
+                    .HasConversion<string>()
+                    .HasMaxLength(30);
+
+                entity.HasOne(o => o.Buyer)
+                    .WithMany(b => b.ExportOrders)
+                    .HasForeignKey(o => o.buyer_id)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // ExportOrder - Shipment (1:N)
+            modelBuilder.Entity<Shipment>(entity =>
+            {
+                entity.HasIndex(s => s.shipment_number).IsUnique();
+                entity.HasIndex(s => s.bl_number)
+                    .IsUnique()
+                    .HasFilter("[bl_number] IS NOT NULL");
+                entity.Property(s => s.status)
+                    .HasConversion<string>()
+                    .HasMaxLength(30);
+
+                entity.HasOne(s => s.ExportOrder)
+                    .WithMany(o => o.Shipments)
+                    .HasForeignKey(s => s.export_order_id)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // Document
+            modelBuilder.Entity<Document>(entity =>
+            {
+                entity.Property(d => d.document_type)
+                    .HasConversion<string>()
+                    .HasMaxLength(40);
+                entity.Property(d => d.ledger_status)
+                    .HasConversion<string>()
+                    .HasMaxLength(30);
+                entity.Property(d => d.attest_status)
+                    .HasConversion<string>()
+                    .HasMaxLength(30);
+
+                entity.HasOne(d => d.Shipment)
+                    .WithMany(s => s.Documents)
+                    .HasForeignKey(d => d.shipment_id)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(d => d.UploadedByUser)
+                    .WithMany(u => u.UploadedDocuments)
+                    .HasForeignKey(d => d.uploaded_by)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(d => d.AttestedByUser)
+                    .WithMany(u => u.AttestedDocuments)
+                    .HasForeignKey(d => d.attested_by)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(d => new { d.shipment_id, d.document_type })
+                    .IsUnique()
+                    .HasFilter("[is_replaced] = 0");
+            });
+
+            // ShipmentDocument checklist
+            modelBuilder.Entity<ShipmentDocument>(entity =>
+            {
+                entity.Property(sd => sd.document_type)
+                    .HasConversion<string>()
+                    .HasMaxLength(40);
+                entity.Property(sd => sd.status)
+                    .HasConversion<string>()
+                    .HasMaxLength(30);
+
+                entity.HasIndex(sd => new { sd.shipment_id, sd.document_type }).IsUnique();
+
+                entity.HasOne(sd => sd.Shipment)
+                    .WithMany(s => s.ShipmentDocuments)
+                    .HasForeignKey(sd => sd.shipment_id)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(sd => sd.Document)
+                    .WithMany()
+                    .HasForeignKey(sd => sd.document_id)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // DocumentVerification
+            modelBuilder.Entity<DocumentVerification>(entity =>
+            {
+                entity.Property(dv => dv.status)
+                    .HasConversion<string>()
+                    .HasMaxLength(30);
+
+                entity.HasOne(dv => dv.Document)
+                    .WithMany(d => d.DocumentVerifications)
+                    .HasForeignKey(dv => dv.document_id)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(dv => dv.VerifiedByUser)
+                    .WithMany(u => u.DocumentVerifications)
+                    .HasForeignKey(dv => dv.verified_by)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+        }
+    }
+}

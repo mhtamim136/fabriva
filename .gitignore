@@ -1,0 +1,39 @@
+# Build outputs
+bin/
+obj/
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio / IDE
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Local secrets & machine-specific overrides
+appsettings.Development.json
+
+# Runtime uploaded documents
+uploads/
+ExportDocTrackerPlatform/ExportDocTrackerPlatform/uploads/
+
+# Node.js / TypeScript
+node_modules/
+dist/
+
+# Hyperledger Fabric binaries, generated certs & packages
+fabric-network/bin/
+fabric-network/test-network/organizations/ordererOrganizations/
+fabric-network/test-network/organizations/peerOrganizations/
+fabric-network/test-network/channel-artifacts/
+fabric-network/test-network/system-genesis-block/
+fabric-network/test-network/*.tar.gz
+
+# Logs & temporary files
+*.log
+*.tmp
+
+# Internal project planning documents
+final-project-plan-bangla.md
+final-project-team-plan.pdf

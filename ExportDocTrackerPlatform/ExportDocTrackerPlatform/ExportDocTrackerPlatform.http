@@ -1,0 +1,174 @@
+@ExportDocTrackerPlatform_HostAddress = http://localhost:5000
+
+### Login as Admin (Seeded)
+POST {{ExportDocTrackerPlatform_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@exporttracker.com",
+  "password": "Admin@123"
+}
+
+### Get All Users (Admin only)
+GET {{ExportDocTrackerPlatform_HostAddress}}/api/users
+Accept: application/json
+
+### Register New User (Admin only)
+POST {{ExportDocTrackerPlatform_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Test Exporter",
+  "email": "exporter2@exporttracker.com",
+  "password": "Password@123",
+  "role": "Exporter"
+}
+
+### Get Seeded Admin User by ID
+GET {{ExportDocTrackerPlatform_HostAddress}}/api/users/99999999-9999-9999-9999-999999999991
+Accept: application/json
+
+### Get Profile (Admin or Self)
+GET {{ExportDocTrackerPlatform_HostAddress}}/api/users/99999999-9999-9999-9999-999999999991/profile
+Accept: application/json
+
+### Update Profile (Self only)
+PUT {{ExportDocTrackerPlatform_HostAddress}}/api/users/99999999-9999-9999-9999-999999999991/profile
+Content-Type: application/json
+
+{
+  "first_name": "System",
+  "last_name": "Administrator",
+  "address": "Banani, Dhaka"
+}
+
+### Login as Exporter (Seeded)
+POST {{ExportDocTrackerPlatform_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "exporter@exporttracker.com",
+  "password": "Exporter@123"
+}
+
+### List Buyers (Exporter / Admin)
+GET {{ExportDocTrackerPlatform_HostAddress}}/api/buyers
+Accept: application/json
+
+### Get Seeded Nordic Apparel AB Buyer
+GET {{ExportDocTrackerPlatform_HostAddress}}/api/buyers/77777777-7777-7777-7777-777777777771
+Accept: application/json
+
+### Create Unlinked Buyer (Exporter / Admin)
+POST {{ExportDocTrackerPlatform_HostAddress}}/api/buyers
+Content-Type: application/json
+
+{
+  "name": "H&M Sourcing AB",
+  "country": "Sweden",
+  "email": "sourcing@hm.example.com",
+  "contact_person": "Anna Svensson"
+}
+
+### Update Seeded Buyer
+PUT {{ExportDocTrackerPlatform_HostAddress}}/api/buyers/77777777-7777-7777-7777-777777777771
+Content-Type: application/json
+
+{
+  "user_id": "99999999-9999-9999-9999-999999999993",
+  "name": "Nordic Apparel AB",
+  "country": "Sweden",
+  "email": "orders@nordicapparel.se",
+  "contact_person": "Erik Lindqvist"
+}
+
+### List Export Orders (Exporter / Admin / Buyer-filtered)
+GET {{ExportDocTrackerPlatform_HostAddress}}/api/export-orders
+Accept: application/json
+
+### Get Seeded Export Order EXP-2027-0142
+GET {{ExportDocTrackerPlatform_HostAddress}}/api/export-orders/66666666-6666-6666-6666-666666666661
+Accept: application/json
+
+### Create Export Order
+POST {{ExportDocTrackerPlatform_HostAddress}}/api/export-orders
+Content-Type: application/json
+
+{
+  "order_number": "EXP-2027-0200",
+  "buyer_id": "77777777-7777-7777-7777-777777777771",
+  "product_description": "Men's Denim Jacket (Batch B)",
+  "quantity": 5000,
+  "total_amount": 75000.00
+}
+
+### Update Export Order (Move to InProduction)
+PUT {{ExportDocTrackerPlatform_HostAddress}}/api/export-orders/66666666-6666-6666-6666-666666666661
+Content-Type: application/json
+
+{
+  "product_description": "Men's 100% Cotton Crew-Neck T-Shirt (Assorted Sizes)",
+  "quantity": 10000,
+  "total_amount": 48000.00,
+  "status": "InProduction"
+}
+
+### List Shipments (Everyone, Buyer sees own only)
+GET {{ExportDocTrackerPlatform_HostAddress}}/api/shipments
+Accept: application/json
+
+### Get Seeded Shipment SHP-2027-0087 + 5-Document Checklist
+GET {{ExportDocTrackerPlatform_HostAddress}}/api/shipments/55555555-5555-5555-5555-555555555551
+Accept: application/json
+
+### Create Shipment (Automatically creates 5 Pending checklist items)
+POST {{ExportDocTrackerPlatform_HostAddress}}/api/shipments
+Content-Type: application/json
+
+{
+  "shipment_number": "SHP-2027-0099",
+  "export_order_id": "66666666-6666-6666-6666-666666666661",
+  "vessel": "MV Padma Carrier",
+  "port_of_loading": "Chattogram",
+  "port_of_discharge": "Gothenburg"
+}
+
+### Update Shipment Metadata (Created only; status never via PUT)
+PUT {{ExportDocTrackerPlatform_HostAddress}}/api/shipments/55555555-5555-5555-5555-555555555551
+Content-Type: application/json
+
+{
+  "bl_number": "MSCU-DAC-884120",
+  "vessel": "MSC Bangladesh Express",
+  "port_of_loading": "Chattogram",
+  "port_of_discharge": "Gothenburg",
+  "etd": "2026-12-18T00:00:00Z"
+}
+
+### List Shipment Documents
+GET {{ExportDocTrackerPlatform_HostAddress}}/api/shipments/55555555-5555-5555-5555-555555555551/documents
+Accept: application/json
+
+### Attempt Dispatch (Blocked with missing_documents until all 5 attested)
+PUT {{ExportDocTrackerPlatform_HostAddress}}/api/shipments/55555555-5555-5555-5555-555555555551/dispatch
+
+### Deliver Shipment (Buyer own Dispatched shipment only)
+PUT {{ExportDocTrackerPlatform_HostAddress}}/api/shipments/55555555-5555-5555-5555-555555555551/deliver
+
+### Get Shipment History (Ledger + SQL Fallback)
+GET {{ExportDocTrackerPlatform_HostAddress}}/api/shipments/55555555-5555-5555-5555-555555555551/history
+Accept: application/json
+
+### Attest Document (Bank for LC, Admin for Invoice/PL/BL/COO)
+POST {{ExportDocTrackerPlatform_HostAddress}}/api/documents/{{document_id}}/attest
+Content-Type: application/json
+
+{
+  "decision": "Attested"
+}
+
+### Retry Ledger Sync (Exporter / Admin)
+POST {{ExportDocTrackerPlatform_HostAddress}}/api/documents/{{document_id}}/retry-ledger
+
+### Logout
+POST {{ExportDocTrackerPlatform_HostAddress}}/api/auth/logout

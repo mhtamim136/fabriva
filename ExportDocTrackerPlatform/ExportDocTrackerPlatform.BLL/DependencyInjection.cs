@@ -1,0 +1,26 @@
+using ExportDocTrackerPlatform.BLL.Mapper;
+using ExportDocTrackerPlatform.BLL.Services;
+using ExportDocTrackerPlatform.DAL;
+using ExportDocTrackerPlatform.DAL.Data;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ExportDocTrackerPlatform.BLL
+{
+    public static class DependencyInjection
+    {
+        public static IServiceCollection AddBusinessLogic(this IServiceCollection services, string connectionString)
+        {
+            services.AddDataAccess(connectionString);
+            services.AddAutoMapper(cfg => { }, typeof(ProgramMapper).Assembly);
+
+            services.AddScoped<ICurrentUserService, CurrentUserService>();
+            services.AddScoped<IAuthService, AuthService>();
+            services.AddScoped<IUserService, UserService>();
+
+            return services;
+        }
+
+        public static Task SeedDatabaseAsync(this IServiceProvider serviceProvider) =>
+            DataSeeder.SeedAsync(serviceProvider);
+    }
+}
