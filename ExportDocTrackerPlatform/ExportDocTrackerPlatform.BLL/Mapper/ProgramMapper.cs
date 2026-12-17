@@ -1,5 +1,7 @@
 using AutoMapper;
 using ExportDocTrackerPlatform.BLL.DTOs.Auth;
+using ExportDocTrackerPlatform.BLL.DTOs.Buyers;
+using ExportDocTrackerPlatform.BLL.DTOs.Orders;
 using ExportDocTrackerPlatform.BLL.DTOs.Users;
 using ExportDocTrackerPlatform.DAL.Model;
 
@@ -19,6 +21,22 @@ namespace ExportDocTrackerPlatform.BLL.Mapper
                 .ForMember(dest => dest.role, opt => opt.MapFrom(src => src.role!.Value));
 
             CreateMap<UpdateUserProfileDto, UserProfile>();
+
+            // Buyer & ExportOrder
+            CreateMap<Buyer, BuyerDto>();
+            CreateMap<CreateBuyerDto, Buyer>()
+                .ForMember(dest => dest.id, opt => opt.Ignore());
+
+            CreateMap<ExportOrder, ExportOrderDto>()
+                .ForMember(dest => dest.buyer_name, opt => opt.MapFrom(src => src.Buyer != null ? src.Buyer.name : string.Empty));
+
+            CreateMap<CreateExportOrderDto, ExportOrder>()
+                .ForMember(dest => dest.id, opt => opt.Ignore())
+                .ForMember(dest => dest.buyer_id, opt => opt.MapFrom(src => src.buyer_id!.Value))
+                .ForMember(dest => dest.quantity, opt => opt.MapFrom(src => src.quantity!.Value))
+                .ForMember(dest => dest.total_amount, opt => opt.MapFrom(src => src.total_amount!.Value))
+                .ForMember(dest => dest.order_date, opt => opt.Ignore())
+                .ForMember(dest => dest.status, opt => opt.Ignore());
         }
     }
 }
