@@ -9,7 +9,6 @@ export type DocumentType =
   | 'CertificateOfOrigin';
 export type AttestStatus = 'Pending' | 'Attested' | 'Rejected';
 export type ChecklistStatus = 'Pending' | 'Uploaded' | 'Attested';
-export type OrderStatus = 'Pending' | 'InProduction' | 'Shipped' | 'Delivered';
 
 export interface UserProfileDto {
   id: string;

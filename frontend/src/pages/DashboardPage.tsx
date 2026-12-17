@@ -1,20 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
-import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   Anchor,
   ArrowRight,
+  Building2,
   CheckCircle2,
   Clock,
-  Building2,
   FileCheck2,
   Landmark,
   Package,
   ShieldCheck,
   Ship,
 } from 'lucide-react';
-import { shipmentsApi } from '../api/endpoints';
-import { buyersApi, ordersApi } from '../api/endpoints';
+import { buyersApi, ordersApi, shipmentsApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { ComplianceBar } from '../components/RouteTrack';
 import { Button, Card, StatusBadge } from '../components/ui';
@@ -32,6 +30,11 @@ export function DashboardPage() {
   const canViewBuyers = user?.role === 'Exporter' || user?.role === 'Admin';
   const canViewOrders = user?.role === 'Exporter' || user?.role === 'Buyer' || user?.role === 'Admin';
 
+  const shipmentsQuery = useQuery({
+    queryKey: ['shipments'],
+    queryFn: shipmentsApi.getAll,
+  });
+
   const ordersQuery = useQuery({
     queryKey: ['orders'],
     queryFn: ordersApi.getAll,
@@ -44,10 +47,53 @@ export function DashboardPage() {
     enabled: canViewBuyers,
   });
 
+  const shipments = shipmentsQuery.data ?? [];
   const orders = ordersQuery.data ?? [];
   const buyers = buyersQuery.data ?? [];
 
+  const totalSlots = shipments.length * 5;
+  const approvedSlots = shipments.reduce(
+    (sum, s) => sum + s.checklist.filter((c) => c.status === 'Attested').length,
+    0,
+  );
+  const readinessPct = totalSlots > 0 ? Math.round((approvedSlots / totalSlots) * 100) : 0;
+
+  const readyToDispatch = shipments.filter(
+    (s) => s.status === 'Created' && s.checklist.filter((c) => c.status === 'Attested').length === 5,
+  );
+
+  const actionQueue = shipments.filter((s) => {
+    if (!user) return false;
+    if (user.role === 'Bank') {
+      return s.status === 'Created' && s.checklist.some((c) => c.document_type === 'LC' && c.status === 'Uploaded');
+    }
+    if (user.role === 'Admin') {
+      return s.status === 'Created' && s.checklist.some((c) => c.document_type !== 'LC' && c.status === 'Uploaded');
+    }
+    if (user.role === 'Buyer') {
+      return s.status === 'Dispatched';
+    }
+    return s.status === 'Created';
+  });
+
   const kpis = [
+    {
+      label: 'Active Shipments',
+      value: shipments.length,
+      to: '/shipments',
+      icon: Anchor,
+      tone: 'text-[#2563EB] bg-blue-50',
+    },
+    {
+      label: user?.role === 'Buyer' ? 'In Transit to Confirm' : 'Ready to Dispatch',
+      value:
+        user?.role === 'Buyer'
+          ? shipments.filter((s) => s.status === 'Dispatched').length
+          : readyToDispatch.length,
+      to: '/shipments',
+      icon: CheckCircle2,
+      tone: 'text-emerald-700 bg-emerald-50',
+    },
     ...(canViewOrders
       ? [
           {
@@ -71,82 +117,6 @@ export function DashboardPage() {
         ]
       : []),
   ];
-
-  const shipmentsQuery = useQuery({
-    queryKey: ['shipments'],
-    queryFn: shipmentsApi.getAll,
-  });
-
-  const shipments = shipmentsQuery.data ?? [];
-  const totalSlots = shipments.length * 5;
-  const approvedSlots = shipments.reduce(
-    (sum, s) => sum + s.checklist.filter((c) => c.status === 'Attested').length,
-    0,
-  );
-  const readinessPct = totalSlots > 0 ? Math.round((approvedSlots / totalSlots) * 100) : 0;
-
-  const readyToDispatch = shipments.filter(
-    (s) => s.status === 'Created' && s.checklist.filter((c) => c.status === 'Attested').length === 5,
-  );
-
-  const actionQueue = shipments.filter((s) => {
-    if (!user) return false;
-    if (user.role === 'Bank') {
-      return s.status === 'Created' && s.checklist.some((c) => c.document_type === 'LC' && c.status === 'Uploaded');
-    }
-    if (user.role === 'Admin') {
-      return s.status === 'Created' && s.checklist.some((c) => c.document_type !== 'LC' && c.status === 'Uploaded');
-    }
-    if (user.role === 'Buyer') {
-      return s.status === 'Dispatched';
-    }
-    return s.status === 'Created';
-  });
-
-  const queueTitle =
-    user?.role === 'Bank'
-      ? 'Waiting for Bank LC Approval'
-      : user?.role === 'Admin'
-        ? 'Waiting for Port Authority Approval'
-        : user?.role === 'Buyer'
-          ? 'Dispatched Shipments to Confirm'
-          : 'Shipments in Preparation';
-
-  const summaryHint =
-    actionQueue.length > 0
-      ? `You have ${actionQueue.length} shipment${actionQueue.length === 1 ? '' : 's'} needing attention today.`
-      : 'All active items in your queue are up to date.';
-
-  const shipmentsQuery = useQuery({
-    queryKey: ['shipments'],
-    queryFn: shipmentsApi.getAll,
-  });
-
-  const shipments = shipmentsQuery.data ?? [];
-  const totalSlots = shipments.length * 5;
-  const approvedSlots = shipments.reduce(
-    (sum, s) => sum + s.checklist.filter((c) => c.status === 'Attested').length,
-    0,
-  );
-  const readinessPct = totalSlots > 0 ? Math.round((approvedSlots / totalSlots) * 100) : 0;
-
-  const readyToDispatch = shipments.filter(
-    (s) => s.status === 'Created' && s.checklist.filter((c) => c.status === 'Attested').length === 5,
-  );
-
-  const actionQueue = shipments.filter((s) => {
-    if (!user) return false;
-    if (user.role === 'Bank') {
-      return s.status === 'Created' && s.checklist.some((c) => c.document_type === 'LC' && c.status === 'Uploaded');
-    }
-    if (user.role === 'Admin') {
-      return s.status === 'Created' && s.checklist.some((c) => c.document_type !== 'LC' && c.status === 'Uploaded');
-    }
-    if (user.role === 'Buyer') {
-      return s.status === 'Dispatched';
-    }
-    return s.status === 'Created';
-  });
 
   const queueTitle =
     user?.role === 'Bank'
@@ -177,24 +147,24 @@ export function DashboardPage() {
             </h1>
             <p className="mt-1.5 text-sm text-slate-200">{summaryHint}</p>
             <div className="mt-4 flex flex-wrap gap-2.5">
+              <Link to="/shipments">
+                <Button variant="primary" size="sm">
+                  View Shipments
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
               {canViewOrders && (
                 <Link to="/orders">
-                  <Button variant="primary" size="sm">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="bg-white/10 border-white/25 text-white hover:bg-white/20"
+                  >
                     <Package className="h-3.5 w-3.5" />
                     Export Orders
                   </Button>
                 </Link>
               )}
-              <Link to="/shipments">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="bg-white/10 border-white/25 text-white hover:bg-white/20"
-                >
-                  View Shipments
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Button>
-              </Link>
             </div>
           </div>
 
@@ -268,35 +238,24 @@ export function DashboardPage() {
       </Card>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <Link to="/shipments" className="group">
-          <Card className="p-4 sm:p-5 flex items-center justify-between gap-2 group-hover:border-blue-300 transition-colors">
-            <div>
-              <div className="text-xs font-medium text-slate-500">Active Shipments</div>
-              <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">{shipments.length}</div>
-            </div>
-            <div className="rounded-xl p-2.5 shrink-0 text-[#2563EB] bg-blue-50">
-              <Anchor className="h-5 w-5" />
-            </div>
-          </Card>
-        </Link>
-
-        <Link to="/shipments" className="group">
-          <Card className="p-4 sm:p-5 flex items-center justify-between gap-2 group-hover:border-blue-300 transition-colors">
-            <div>
-              <div className="text-xs font-medium text-slate-500">
-                {user?.role === 'Buyer' ? 'In Transit to Confirm' : 'Ready to Dispatch'}
-              </div>
-              <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
-                {user?.role === 'Buyer'
-                  ? shipments.filter((s) => s.status === 'Dispatched').length
-                  : readyToDispatch.length}
-              </div>
-            </div>
-            <div className="rounded-xl p-2.5 shrink-0 text-emerald-700 bg-emerald-50">
-              <CheckCircle2 className="h-5 w-5" />
-            </div>
-          </Card>
-        </Link>
+        {kpis.map((kpi) => {
+          const Icon = kpi.icon;
+          return (
+            <Link key={kpi.label} to={kpi.to} className="group">
+              <Card className="p-4 sm:p-5 flex items-center justify-between gap-2 group-hover:border-blue-300 transition-colors">
+                <div>
+                  <div className="text-xs font-medium text-slate-500">{kpi.label}</div>
+                  <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
+                    {kpi.value}
+                  </div>
+                </div>
+                <div className={`rounded-xl p-2.5 shrink-0 ${kpi.tone}`}>
+                  <Icon className="h-5 w-5" />
+                </div>
+              </Card>
+            </Link>
+          );
+        })}
       </div>
 
       <Card>
