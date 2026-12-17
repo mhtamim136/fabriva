@@ -1,8 +1,11 @@
 import { apiRequest } from './client';
 import type {
   BuyerDto,
+  DispatchResultDto,
   ExportOrderDto,
   OrderStatus,
+  ShipmentDto,
+  ShipmentHistoryDto,
   UserDto,
   UserProfileDto,
   UserRole,
@@ -49,6 +52,45 @@ export const usersApi = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
+};
+
+export const shipmentsApi = {
+  getAll: () => apiRequest<ShipmentDto[]>('/api/shipments'),
+  getById: (id: string) => apiRequest<ShipmentDto>(`/api/shipments/${id}`),
+  create: (payload: {
+    shipment_number: string;
+    export_order_id: string;
+    bl_number: string | null;
+    vessel: string | null;
+    port_of_loading: string | null;
+    port_of_discharge: string | null;
+    etd: string | null;
+  }) =>
+    apiRequest<{ message: string; shipment: ShipmentDto }>('/api/shipments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  update: (
+    id: string,
+    payload: {
+      bl_number: string | null;
+      vessel: string | null;
+      port_of_loading: string | null;
+      port_of_discharge: string | null;
+      etd: string | null;
+    },
+  ) =>
+    apiRequest<{ message: string; shipment: ShipmentDto }>(`/api/shipments/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  dispatch: (id: string) =>
+    apiRequest<DispatchResultDto>(`/api/shipments/${id}/dispatch`, { method: 'PUT' }),
+  deliver: (id: string) =>
+    apiRequest<{ message: string; shipment: ShipmentDto }>(`/api/shipments/${id}/deliver`, {
+      method: 'PUT',
+    }),
+  getHistory: (id: string) => apiRequest<ShipmentHistoryDto>(`/api/shipments/${id}/history`),
 };
 
 export const buyersApi = {

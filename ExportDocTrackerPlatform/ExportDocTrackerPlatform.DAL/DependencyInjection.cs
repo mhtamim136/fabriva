@@ -1,8 +1,10 @@
 using ExportDocTrackerPlatform.DAL.EF;
+using ExportDocTrackerPlatform.DAL.External;
 using ExportDocTrackerPlatform.DAL.Model;
 using ExportDocTrackerPlatform.DAL.Repositories;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ExportDocTrackerPlatform.DAL
@@ -19,6 +21,15 @@ namespace ExportDocTrackerPlatform.DAL
             services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
             services.AddScoped<IUserRepository, UserRepository>();
+            services.AddScoped<IShipmentRepository, ShipmentRepository>();
+
+            services.AddHttpClient<ILedgerService, LedgerService>((sp, client) =>
+            {
+                var configuration = sp.GetRequiredService<IConfiguration>();
+                var baseUrl = configuration.GetValue<string>("Ledger:GatewayUrl") ?? "http://localhost:5101";
+                client.BaseAddress = new Uri(baseUrl);
+                client.Timeout = TimeSpan.FromSeconds(5);
+            });
             services.AddScoped<IBuyerRepository, BuyerRepository>();
             services.AddScoped<IExportOrderRepository, ExportOrderRepository>();
 

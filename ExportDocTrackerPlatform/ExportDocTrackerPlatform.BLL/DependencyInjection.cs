@@ -17,6 +17,7 @@ namespace ExportDocTrackerPlatform.BLL
             services.AddScoped<IBuyerAccessService, BuyerAccessService>();
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IUserService, UserService>();
+            services.AddScoped<IShipmentService, ShipmentService>();
             services.AddScoped<IBuyerService, BuyerService>();
             services.AddScoped<IExportOrderService, ExportOrderService>();
 

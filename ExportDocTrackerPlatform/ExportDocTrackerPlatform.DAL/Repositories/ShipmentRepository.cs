@@ -1,0 +1,90 @@
+using ExportDocTrackerPlatform.DAL.EF;
+using ExportDocTrackerPlatform.DAL.Model;
+using Microsoft.EntityFrameworkCore;
+
+namespace ExportDocTrackerPlatform.DAL.Repositories
+{
+    public class ShipmentRepository : IShipmentRepository
+    {
+        private readonly AppDbContext _context;
+
+        public ShipmentRepository(AppDbContext context)
+        {
+            _context = context;
+        }
+
+        public async Task<List<Shipment>> GetShipmentsWithOrderAndChecklistAsync(Guid? buyerIdFilter = null)
+        {
+            IQueryable<Shipment> query = _context.Shipments
+                .AsNoTracking()
+                .Include(s => s.ExportOrder)
+                .Include(s => s.ShipmentDocuments);
+
+            if (buyerIdFilter.HasValue)
+            {
+                query = query.Where(s => s.ExportOrder != null && s.ExportOrder.buyer_id == buyerIdFilter.Value);
+            }
+
+            return await query
+                .OrderBy(s => s.shipment_number)
+                .ToListAsync();
+        }
+
+        public async Task<Shipment?> GetByIdWithDetailsAsync(
+            Guid id,
+            bool includeActiveDocs = false,
+            bool includeAllDocsWithVerifications = false,
+            bool asNoTracking = true)
+        {
+            IQueryable<Shipment> query = _context.Shipments
+                .Include(s => s.ExportOrder)
+                .Include(s => s.ShipmentDocuments);
+
+            if (includeActiveDocs)
+            {
+                query = query.Include(s => s.Documents.Where(d => !d.is_replaced));
+            }
+            else if (includeAllDocsWithVerifications)
+            {
+                query = query.Include(s => s.Documents)
+                    .ThenInclude(d => d.DocumentVerifications);
+            }
+
+            if (asNoTracking)
+            {
+                query = query.AsNoTracking();
+            }
+
+            return await query.FirstOrDefaultAsync(s => s.id == id);
+        }
+
+        public async Task<bool> ExistsByShipmentNumberAsync(string shipmentNumber)
+        {
+            return await _context.Shipments.AnyAsync(s => s.shipment_number == shipmentNumber);
+        }
+
+        public async Task<bool> ExistsByBlNumberAsync(string blNumber, Guid? excludeShipmentId = null)
+        {
+            return await _context.Shipments.AnyAsync(s =>
+                s.bl_number == blNumber && (!excludeShipmentId.HasValue || s.id != excludeShipmentId.Value));
+        }
+
+        public async Task<bool> HasUndeliveredSiblingsAsync(Guid exportOrderId, Guid excludeShipmentId)
+        {
+            return await _context.Shipments.AnyAsync(s =>
+                s.export_order_id == exportOrderId
+                && s.id != excludeShipmentId
+                && s.status != ShipmentStatus.Delivered);
+        }
+
+        public async Task AddAsync(Shipment shipment)
+        {
+            await _context.Shipments.AddAsync(shipment);
+        }
+
+        public async Task SaveChangesAsync()
+        {
+            await _context.SaveChangesAsync();
+        }
+    }
+}
