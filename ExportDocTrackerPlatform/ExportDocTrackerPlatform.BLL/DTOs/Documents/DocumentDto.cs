@@ -1,0 +1,22 @@
+﻿using ExportDocTrackerPlatform.DAL.Model;
+
+namespace ExportDocTrackerPlatform.BLL.DTOs.Documents
+{
+    public class DocumentDto
+    {
+        public Guid id { get; set; }
+        public Guid shipment_id { get; set; }
+        public DocumentType document_type { get; set; }
+        public string file_name { get; set; } = string.Empty;
+        public string file_hash { get; set; } = string.Empty;
+        public Guid uploaded_by { get; set; }
+        public DateTime uploaded_at { get; set; }
+        public string? ledger_tx_id { get; set; }
+        public string? attest_tx_id { get; set; }
+        public LedgerStatus ledger_status { get; set; }
+        public AttestStatus attest_status { get; set; }
+        public Guid? attested_by { get; set; }
+        public DateTime? attested_at { get; set; }
+        public bool is_replaced { get; set; }
+    }
+}

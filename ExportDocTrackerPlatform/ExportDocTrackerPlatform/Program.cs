@@ -29,6 +29,7 @@ builder.Services.AddBusinessLogic(builder.Configuration.GetConnectionString("Def
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ISessionUserContext, HttpSessionUserContext>();
+builder.Services.AddScoped<IDocumentStorageService, LocalDocumentStorageService>();
 
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddSession(options =>

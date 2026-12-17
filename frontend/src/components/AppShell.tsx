@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  ShieldCheck,
   UserCog,
   Users,
   X,
@@ -26,12 +27,14 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard', shortLabel: 'Home', section: 'Workspace', icon: LayoutDashboard },
+  { to: '/verify', label: 'Verify Document', shortLabel: 'Verify', section: 'Compliance', icon: ShieldCheck, roles: ['Buyer', 'Bank', 'Exporter'] },
   { to: '/admin/users', label: 'Team & Roles', shortLabel: 'Team', section: 'Account', icon: Users, roles: ['Admin'] },
   { to: '/profile', label: 'Profile & Security', shortLabel: 'Profile', section: 'Account', icon: UserCog },
 ];
 
 const ROUTE_TITLES: Record<string, string> = {
   '/dashboard': 'Dashboard',
+  '/verify': 'Verify Document',
   '/admin/users': 'Team & Roles',
   '/profile': 'Profile & Security',
 };
@@ -45,7 +48,9 @@ export function AppShell() {
   const visibleItems = NAV_ITEMS.filter(
     (item) => !item.roles || (user && item.roles.includes(user.role)),
   );
-  const mobileBottomItems = visibleItems.slice(0, 4);
+  const mobileBottomItems = visibleItems.filter((item) =>
+    ['/dashboard', '/verify', '/profile'].includes(item.to),
+  ).slice(0, 4);
   const sections = ['Workspace', 'Compliance', 'Account'];
 
   const handleLogout = async () => {
@@ -53,7 +58,11 @@ export function AppShell() {
     navigate('/login');
   };
 
-  const pageTitle = ROUTE_TITLES[location.pathname] ?? 'FABRIVA';
+  const pageTitle =
+    location.pathname.startsWith('/shipments/')
+      ? 'Shipment Workspace'
+      : (ROUTE_TITLES[location.pathname] ?? 'FABRIVA');
+
   const greeting = user ? `${getTimeGreeting()}, ${getFirstName(user.name)}` : '';
 
   const sidebarContent = (

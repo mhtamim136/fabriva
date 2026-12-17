@@ -1,5 +1,6 @@
 using AutoMapper;
 using ExportDocTrackerPlatform.BLL.DTOs.Auth;
+using ExportDocTrackerPlatform.BLL.DTOs.Documents;
 using ExportDocTrackerPlatform.BLL.DTOs.Users;
 using ExportDocTrackerPlatform.DAL.Model;
 
@@ -19,6 +20,10 @@ namespace ExportDocTrackerPlatform.BLL.Mapper
                 .ForMember(dest => dest.role, opt => opt.MapFrom(src => src.role!.Value));
 
             CreateMap<UpdateUserProfileDto, UserProfile>();
+
+            // Document & Verification
+            CreateMap<Document, DocumentDto>();
+            CreateMap<DocumentVerification, DocumentVerificationDto>();
         }
     }
 }
