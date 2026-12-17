@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Building2,
   ChevronRight,
+  ClipboardList,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -26,12 +28,16 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard', shortLabel: 'Home', section: 'Workspace', icon: LayoutDashboard },
+  { to: '/buyers', label: 'Buyers', shortLabel: 'Buyers', section: 'Workspace', icon: Building2, roles: ['Exporter', 'Admin'] },
+  { to: '/orders', label: 'Export Orders', shortLabel: 'Orders', section: 'Workspace', icon: ClipboardList, roles: ['Exporter', 'Buyer', 'Admin'] },
   { to: '/admin/users', label: 'Team & Roles', shortLabel: 'Team', section: 'Account', icon: Users, roles: ['Admin'] },
   { to: '/profile', label: 'Profile & Security', shortLabel: 'Profile', section: 'Account', icon: UserCog },
 ];
 
 const ROUTE_TITLES: Record<string, string> = {
   '/dashboard': 'Dashboard',
+  '/buyers': 'International Buyers',
+  '/orders': 'Export Orders',
   '/admin/users': 'Team & Roles',
   '/profile': 'Profile & Security',
 };
@@ -45,7 +51,9 @@ export function AppShell() {
   const visibleItems = NAV_ITEMS.filter(
     (item) => !item.roles || (user && item.roles.includes(user.role)),
   );
-  const mobileBottomItems = visibleItems.slice(0, 4);
+  const mobileBottomItems = visibleItems.filter((item) =>
+    ['/dashboard', '/orders', '/buyers', '/profile'].includes(item.to),
+  ).slice(0, 4);
   const sections = ['Workspace', 'Compliance', 'Account'];
 
   const handleLogout = async () => {
