@@ -20,6 +20,7 @@ namespace ExportDocTrackerPlatform.BLL
             services.AddScoped<IShipmentService, ShipmentService>();
             services.AddScoped<IBuyerService, BuyerService>();
             services.AddScoped<IExportOrderService, ExportOrderService>();
+            services.AddScoped<IDocumentService, DocumentService>();
 
             return services;
         }

@@ -32,6 +32,7 @@ namespace ExportDocTrackerPlatform.DAL
             });
             services.AddScoped<IBuyerRepository, BuyerRepository>();
             services.AddScoped<IExportOrderRepository, ExportOrderRepository>();
+            services.AddScoped<IDocumentRepository, DocumentRepository>();
 
             return services;
         }

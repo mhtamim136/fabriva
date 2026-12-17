@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  ShieldCheck,
   UserCog,
   Users,
   X,
@@ -32,6 +33,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/buyers', label: 'Buyers', shortLabel: 'Buyers', section: 'Workspace', icon: Building2, roles: ['Exporter', 'Admin'] },
   { to: '/orders', label: 'Export Orders', shortLabel: 'Orders', section: 'Workspace', icon: ClipboardList, roles: ['Exporter', 'Buyer', 'Admin'] },
   { to: '/shipments', label: 'Shipments', shortLabel: 'Shipments', section: 'Compliance', icon: Anchor },
+  { to: '/verify', label: 'Verify Document', shortLabel: 'Verify', section: 'Compliance', icon: ShieldCheck, roles: ['Buyer', 'Bank', 'Exporter'] },
   { to: '/admin/users', label: 'Team & Roles', shortLabel: 'Team', section: 'Account', icon: Users, roles: ['Admin'] },
   { to: '/profile', label: 'Profile & Security', shortLabel: 'Profile', section: 'Account', icon: UserCog },
 ];
@@ -41,6 +43,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/buyers': 'International Buyers',
   '/orders': 'Export Orders',
   '/shipments': 'Shipments & Clearance',
+  '/verify': 'Verify Document',
   '/admin/users': 'Team & Roles',
   '/profile': 'Profile & Security',
 };
@@ -54,9 +57,11 @@ export function AppShell() {
   const visibleItems = NAV_ITEMS.filter(
     (item) => !item.roles || (user && item.roles.includes(user.role)),
   );
-  const mobileBottomItems = visibleItems.filter((item) =>
-    ['/dashboard', '/orders', '/shipments', '/profile'].includes(item.to),
-  ).slice(0, 4);
+ const mobileBottomItems = visibleItems
+    .filter((item) =>
+      ['/dashboard', '/orders', '/shipments', '/verify', '/profile'].includes(item.to),
+    )
+    .slice(0, 4);
   const sections = ['Workspace', 'Compliance', 'Account'];
 
   const handleLogout = async () => {
@@ -64,7 +69,11 @@ export function AppShell() {
     navigate('/login');
   };
 
-  const pageTitle = ROUTE_TITLES[location.pathname] ?? 'FABRIVA';
+  const pageTitle =
+    location.pathname.startsWith('/shipments/')
+      ? 'Shipment Workspace'
+      : (ROUTE_TITLES[location.pathname] ?? 'FABRIVA');
+
   const greeting = user ? `${getTimeGreeting()}, ${getFirstName(user.name)}` : '';
 
   const sidebarContent = (

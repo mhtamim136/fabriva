@@ -10,7 +10,9 @@ import { LoginPage } from './pages/LoginPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ShipmentsPage } from './pages/ShipmentsPage';
+import { ShipmentDetailPage } from './pages/ShipmentDetailPage';
 import { UsersAdminPage } from './pages/UsersAdminPage';
+import { VerifyPage } from './pages/VerifyPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -34,6 +36,7 @@ export function App() {
                 <Route element={<AppShell />}>
                   <Route path="/dashboard" element={<DashboardPage />} />
                   <Route path="/shipments" element={<ShipmentsPage />} />
+                  <Route path="/shipments/:id" element={<ShipmentDetailPage />} />
                   <Route path="/profile" element={<ProfilePage />} />
 
                   <Route element={<RoleRoute allowedRoles={['Exporter', 'Admin']} />}>
@@ -42,6 +45,10 @@ export function App() {
 
                   <Route element={<RoleRoute allowedRoles={['Exporter', 'Buyer', 'Admin']} />}>
                     <Route path="/orders" element={<OrdersPage />} />
+                  </Route>
+
+                  <Route element={<RoleRoute allowedRoles={['Buyer', 'Bank', 'Exporter']} />}>
+                    <Route path="/verify" element={<VerifyPage />} />
                   </Route>
 
                   <Route element={<RoleRoute allowedRoles={['Admin']} />}>

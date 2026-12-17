@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import type { DocumentType, UserRole } from '../types/api';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -45,6 +46,15 @@ export function shortHash(value: string | null | undefined, head = 10, tail = 8)
   if (!value) return '—';
   if (value.length <= head + tail + 3) return value;
   return `${value.slice(0, head)}...${value.slice(-tail)}`;
+}
+
+export function requiredAttesterFor(docType: DocumentType): UserRole {
+  return docType === 'LC' ? 'Bank' : 'Admin';
+}
+
+export function canAttestDocType(role: UserRole | undefined, docType: DocumentType) {
+  if (!role) return false;
+  return requiredAttesterFor(docType) === role;
 }
 
 export function getTimeGreeting(date = new Date()) {

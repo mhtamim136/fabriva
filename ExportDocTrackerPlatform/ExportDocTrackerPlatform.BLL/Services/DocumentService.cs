@@ -1,0 +1,494 @@
+using AutoMapper;
+using ExportDocTrackerPlatform.BLL.DTOs.Documents;
+using ExportDocTrackerPlatform.DAL.External;
+using ExportDocTrackerPlatform.DAL.Model;
+using ExportDocTrackerPlatform.DAL.Repositories;
+using System.Security.Cryptography;
+
+namespace ExportDocTrackerPlatform.BLL.Services
+{
+    public class DocumentService : IDocumentService
+    {
+        private const long MaxFileBytes = 10 * 1024 * 1024;
+        private static readonly byte[] PdfMagicBytes = { 0x25, 0x50, 0x44, 0x46, 0x2D };
+
+        private readonly IDocumentRepository _documentRepository;
+        private readonly IShipmentRepository _shipmentRepository;
+        private readonly IMapper _mapper;
+        private readonly ICurrentUserService _currentUserService;
+        private readonly IBuyerAccessService _buyerAccessService;
+        private readonly ILedgerService _ledgerService;
+        private readonly IDocumentStorageService _documentStorageService;
+
+        public DocumentService(
+            IDocumentRepository documentRepository,
+            IShipmentRepository shipmentRepository,
+            IMapper mapper,
+            ICurrentUserService currentUserService,
+            IBuyerAccessService buyerAccessService,
+            ILedgerService ledgerService,
+            IDocumentStorageService documentStorageService)
+        {
+            _documentRepository = documentRepository;
+            _shipmentRepository = shipmentRepository;
+            _mapper = mapper;
+            _currentUserService = currentUserService;
+            _buyerAccessService = buyerAccessService;
+            _ledgerService = ledgerService;
+            _documentStorageService = documentStorageService;
+        }
+
+        public async Task<ServiceResult<DocumentDto>> UploadAsync(Guid shipmentId, UploadDocumentDto dto, string? rawDocumentType)
+        {
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(rawDocumentType) && int.TryParse(rawDocumentType.Trim(), out _))
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "Document type must be a valid string name (LC, CommercialInvoice, PackingList, BillOfLading, CertificateOfOrigin).");
+            }
+
+            if (!dto.document_type.HasValue || !Enum.IsDefined(typeof(DocumentType), dto.document_type.Value))
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "Invalid document type.");
+            }
+
+            var docType = dto.document_type.Value;
+            var file = dto.file;
+
+            if (file == null || file.Length == 0)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "PDF file is required and cannot be empty.");
+            }
+
+            if (file.Length > MaxFileBytes)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "File size must not exceed 10 MB.");
+            }
+
+            var safeFileName = Path.GetFileName(file.FileName ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(safeFileName) || !safeFileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "Only .pdf files are allowed.");
+            }
+
+            if (safeFileName.Length > 255)
+            {
+                safeFileName = safeFileName[..255];
+            }
+
+            var shipment = await _shipmentRepository.GetByIdWithDetailsAsync(shipmentId, asNoTracking: true);
+            if (shipment == null)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
+            }
+
+            if (shipment.status != ShipmentStatus.Created)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot upload or replace documents after a shipment has been dispatched.");
+            }
+
+            string fileHash;
+            await using (var readStream = file.OpenReadStream())
+            {
+                if (file.Length < PdfMagicBytes.Length)
+                {
+                    return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "Invalid PDF file: file is too small.");
+                }
+
+                var header = new byte[PdfMagicBytes.Length];
+                var totalRead = 0;
+                while (totalRead < header.Length)
+                {
+                    var bytesRead = await readStream.ReadAsync(header.AsMemory(totalRead, header.Length - totalRead));
+                    if (bytesRead == 0)
+                    {
+                        break;
+                    }
+                    totalRead += bytesRead;
+                }
+
+                if (totalRead < PdfMagicBytes.Length || !header.SequenceEqual(PdfMagicBytes))
+                {
+                    return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "Only valid PDF files (%PDF-) are allowed.");
+                }
+
+                if (readStream.CanSeek)
+                {
+                    readStream.Position = 0;
+                    var hashBytes = await SHA256.HashDataAsync(readStream);
+                    fileHash = Convert.ToHexStringLower(hashBytes);
+                }
+                else
+                {
+                    await using var hashStream = file.OpenReadStream();
+                    var hashBytes = await SHA256.HashDataAsync(hashStream);
+                    fileHash = Convert.ToHexStringLower(hashBytes);
+                }
+            }
+
+            var docId = Guid.NewGuid();
+            var relativePath = await _documentStorageService.SavePdfAsync(shipmentId, docId, file.OpenReadStream);
+
+            var newDoc = new Document
+            {
+                id = docId,
+                shipment_id = shipmentId,
+                document_type = docType,
+                file_name = safeFileName,
+                file_path = relativePath,
+                file_hash = fileHash,
+                uploaded_by = currentUser.id,
+                uploaded_at = DateTime.UtcNow,
+                ledger_status = LedgerStatus.Pending,
+                attest_status = AttestStatus.Pending,
+                is_replaced = false
+            };
+
+            try
+            {
+                await _documentRepository.SaveUploadedDocumentWithReplacementAsync(shipmentId, docType, newDoc);
+            }
+            catch
+            {
+                _documentStorageService.DeleteIfExists(relativePath);
+                throw;
+            }
+
+            var ledgerRes = await _ledgerService.RegisterDocumentAsync(
+                newDoc.id,
+                newDoc.shipment_id,
+                newDoc.document_type,
+                newDoc.file_hash,
+                newDoc.uploaded_by);
+
+            if (ledgerRes.IsSuccess && !string.IsNullOrWhiteSpace(ledgerRes.TxId))
+            {
+                newDoc.ledger_tx_id = ledgerRes.TxId;
+                newDoc.ledger_status = LedgerStatus.Registered;
+                await _documentRepository.SaveChangesAsync();
+            }
+
+            return ServiceResult<DocumentDto>.Success(
+                _mapper.Map<DocumentDto>(newDoc),
+                ServiceStatusCodes.Created,
+                ledgerRes.IsSuccess
+                    ? "Document uploaded and registered on ledger."
+                    : "Document uploaded (ledger offline fallback: status set to Pending).");
+        }
+
+        public async Task<ServiceResult<List<DocumentDto>>> GetByShipmentAsync(Guid shipmentId)
+        {
+            var shipment = await _shipmentRepository.GetByIdWithDetailsAsync(shipmentId, asNoTracking: true);
+            if (shipment == null)
+            {
+                return ServiceResult<List<DocumentDto>>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
+            }
+
+            if (!await _buyerAccessService.CanCurrentUserAccessBuyerAsync(shipment.ExportOrder!.buyer_id))
+            {
+                return ServiceResult<List<DocumentDto>>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only view documents for your own shipments.");
+            }
+
+            var docs = await _documentRepository.GetByShipmentIdOrderedAsync(shipmentId);
+            return ServiceResult<List<DocumentDto>>.Success(_mapper.Map<List<DocumentDto>>(docs));
+        }
+
+        public async Task<ServiceResult<DocumentDto>> GetByIdAsync(Guid documentId)
+        {
+            var document = await _documentRepository.GetByIdWithShipmentOrderAsync(documentId, asNoTracking: true);
+            if (document == null)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.NotFound, "Document not found.");
+            }
+
+            if (!await _buyerAccessService.CanCurrentUserAccessBuyerAsync(document.Shipment!.ExportOrder!.buyer_id))
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only view your own documents.");
+            }
+
+            return ServiceResult<DocumentDto>.Success(_mapper.Map<DocumentDto>(document));
+        }
+
+        public async Task<ServiceResult<DocumentDto>> AttestAsync(Guid documentId, AttestDocumentDto dto)
+        {
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+            }
+
+            if (!dto.decision.HasValue
+                || !Enum.IsDefined(typeof(AttestStatus), dto.decision.Value)
+                || dto.decision.Value == AttestStatus.Pending)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "Decision must be Attested or Rejected.");
+            }
+
+            var doc = await _documentRepository.GetByIdForAttestAsync(documentId);
+            if (doc == null)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.NotFound, "Document not found.");
+            }
+
+            if (doc.is_replaced)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot attest a replaced document. Please attest the latest active document.");
+            }
+
+            if (doc.Shipment!.status != ShipmentStatus.Created)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot attest or reject documents after a shipment has been dispatched.");
+            }
+
+            if (doc.document_type == DocumentType.LC && currentUser.role != UserRole.Bank)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only Bank can attest or reject LC documents.");
+            }
+
+            if (doc.document_type != DocumentType.LC && currentUser.role != UserRole.Admin)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only Admin can attest or reject this document type.");
+            }
+
+            var decision = dto.decision.Value;
+            doc.attest_status = decision;
+            doc.attested_by = currentUser.id;
+            doc.attested_at = DateTime.UtcNow;
+
+            var checklistRow = doc.Shipment.ShipmentDocuments
+                .FirstOrDefault(sd => sd.document_type == doc.document_type && sd.document_id == doc.id);
+
+            if (checklistRow != null)
+            {
+                checklistRow.status = decision == AttestStatus.Attested
+                    ? ChecklistStatus.Attested
+                    : ChecklistStatus.Uploaded;
+            }
+
+            await _documentRepository.SaveChangesAsync();
+
+            string message;
+            if (decision == AttestStatus.Rejected)
+            {
+                message = "Document rejected. Checklist remains Uploaded until replaced or re-attested.";
+            }
+            else
+            {
+                if (doc.ledger_status != LedgerStatus.Registered)
+                {
+                    var regRes = await _ledgerService.RegisterDocumentAsync(
+                        doc.id,
+                        doc.shipment_id,
+                        doc.document_type,
+                        doc.file_hash,
+                        doc.uploaded_by);
+
+                    if (regRes.IsSuccess && !string.IsNullOrWhiteSpace(regRes.TxId))
+                    {
+                        doc.ledger_tx_id = regRes.TxId;
+                        doc.ledger_status = LedgerStatus.Registered;
+                        await _documentRepository.SaveChangesAsync();
+                    }
+                }
+
+                if (doc.ledger_status == LedgerStatus.Registered)
+                {
+                    var attestRes = await _ledgerService.AttestDocumentAsync(doc.id, currentUser.id, currentUser.role);
+                    if (attestRes.IsSuccess && !string.IsNullOrWhiteSpace(attestRes.TxId))
+                    {
+                        doc.attest_tx_id = attestRes.TxId;
+                        await _documentRepository.SaveChangesAsync();
+                        message = "Document attested and recorded on ledger.";
+                    }
+                    else
+                    {
+                        message = "Document attested in SQL (ledger offline fallback: attest_tx_id pending retry-ledger).";
+                    }
+                }
+                else
+                {
+                    message = "Document attested in SQL (ledger offline fallback: pending retry-ledger).";
+                }
+            }
+
+            return ServiceResult<DocumentDto>.Success(_mapper.Map<DocumentDto>(doc), ServiceStatusCodes.Ok, message);
+        }
+
+        public async Task<ServiceResult<VerifyDocumentResultDto>> VerifyAsync(Guid documentId, VerifyDocumentFormDto dto)
+        {
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return ServiceResult<VerifyDocumentResultDto>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+            }
+
+            var file = dto.file;
+            if (file == null || file.Length == 0)
+            {
+                return ServiceResult<VerifyDocumentResultDto>.Fail(ServiceStatusCodes.BadRequest, "File is required for verification.");
+            }
+
+            if (file.Length > MaxFileBytes)
+            {
+                return ServiceResult<VerifyDocumentResultDto>.Fail(ServiceStatusCodes.BadRequest, "File size must not exceed 10 MB.");
+            }
+
+            var doc = await _documentRepository.GetByIdWithShipmentOrderAsync(documentId, asNoTracking: true);
+            if (doc == null)
+            {
+                return ServiceResult<VerifyDocumentResultDto>.Fail(ServiceStatusCodes.NotFound, "Document not found.");
+            }
+
+            if (!await _buyerAccessService.CanCurrentUserAccessBuyerAsync(doc.Shipment!.ExportOrder!.buyer_id))
+            {
+                return ServiceResult<VerifyDocumentResultDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only verify documents for your own shipments.");
+            }
+
+            string computedHash;
+            await using (var stream = file.OpenReadStream())
+            {
+                var hashBytes = await SHA256.HashDataAsync(stream);
+                computedHash = Convert.ToHexStringLower(hashBytes);
+            }
+
+            var ledgerVerify = await _ledgerService.VerifyDocumentAsync(doc.id, computedHash);
+
+            bool hashMatches;
+            bool attested;
+            string? attestedBy;
+            string source;
+            string? ledgerResponse;
+
+            if (ledgerVerify.IsSuccess)
+            {
+                source = "Ledger";
+                hashMatches = string.Equals(ledgerVerify.Result, "MATCH", StringComparison.OrdinalIgnoreCase);
+                attested = ledgerVerify.Attested;
+                attestedBy = ledgerVerify.AttestedBy;
+                ledgerResponse = ledgerVerify.RawResponse;
+            }
+            else
+            {
+                source = "DatabaseFallback";
+                hashMatches = string.Equals(computedHash, doc.file_hash, StringComparison.Ordinal);
+                attested = doc.attest_status == AttestStatus.Attested;
+                attestedBy = doc.attested_by?.ToString();
+                ledgerResponse = $"FALLBACK ({ledgerVerify.Error ?? "Ledger unavailable"}): hash_matches={hashMatches}, attested={attested}";
+            }
+
+            VerificationStatus status;
+            string message;
+
+            if (!hashMatches)
+            {
+                status = VerificationStatus.Tampered;
+                message = "Tampered — uploaded file hash does not match the recorded hash.";
+            }
+            else if (!attested)
+            {
+                status = VerificationStatus.NotAttested;
+                message = "Hash matches, but document is not attested yet.";
+            }
+            else
+            {
+                status = VerificationStatus.Verified;
+                message = "Verified — genuine and attested document.";
+            }
+
+            var verification = new DocumentVerification
+            {
+                id = Guid.NewGuid(),
+                document_id = doc.id,
+                hash = computedHash,
+                status = status,
+                verified_by = currentUser.id,
+                verified_at = DateTime.UtcNow,
+                ledger_response = ledgerResponse
+            };
+
+            await _documentRepository.AddVerificationAsync(verification);
+            await _documentRepository.SaveChangesAsync();
+
+            var resultDto = new VerifyDocumentResultDto
+            {
+                verification_id = verification.id,
+                document_id = doc.id,
+                document_type = doc.document_type,
+                computed_hash = computedHash,
+                hash_matches = hashMatches,
+                attested = attested,
+                attested_by = attestedBy,
+                status = status,
+                verification_source = source,
+                message = message,
+                verified_at = verification.verified_at
+            };
+
+            return ServiceResult<VerifyDocumentResultDto>.Success(resultDto, ServiceStatusCodes.Ok, message);
+        }
+
+        public async Task<ServiceResult<DocumentDto>> RetryLedgerAsync(Guid documentId)
+        {
+            var doc = await _documentRepository.GetByIdWithAttestedByAsync(documentId);
+            if (doc == null)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.NotFound, "Document not found.");
+            }
+
+            if (doc.is_replaced)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot retry ledger sync for a replaced document.");
+            }
+
+            // Register on ledger if needed
+            if (doc.ledger_status != LedgerStatus.Registered)
+            {
+                var regRes = await _ledgerService.RegisterDocumentAsync(
+                    doc.id,
+                    doc.shipment_id,
+                    doc.document_type,
+                    doc.file_hash,
+                    doc.uploaded_by);
+
+                if (!regRes.IsSuccess || string.IsNullOrWhiteSpace(regRes.TxId))
+                {
+                    return ServiceResult<DocumentDto>.Fail(
+                        ServiceStatusCodes.ServiceUnavailable,
+                        $"Ledger gateway unavailable during registration: {regRes.Error ?? "unknown error"}");
+                }
+
+                doc.ledger_tx_id = regRes.TxId;
+                doc.ledger_status = LedgerStatus.Registered;
+                await _documentRepository.SaveChangesAsync();
+            }
+
+            // Attest on ledger if SQL is already attested
+            if (doc.attest_status == AttestStatus.Attested && string.IsNullOrWhiteSpace(doc.attest_tx_id))
+            {
+                var issuerRole = doc.AttestedByUser?.role
+                    ?? (doc.document_type == DocumentType.LC ? UserRole.Bank : UserRole.Admin);
+                var issuerId = doc.attested_by ?? doc.uploaded_by;
+
+                var attestRes = await _ledgerService.AttestDocumentAsync(doc.id, issuerId, issuerRole);
+                if (!attestRes.IsSuccess || string.IsNullOrWhiteSpace(attestRes.TxId))
+                {
+                    return ServiceResult<DocumentDto>.Fail(
+                        ServiceStatusCodes.ServiceUnavailable,
+                        $"Document registered on ledger, but attestation retry failed: {attestRes.Error ?? "unknown error"}");
+                }
+
+                doc.attest_tx_id = attestRes.TxId;
+                await _documentRepository.SaveChangesAsync();
+            }
+
+            return ServiceResult<DocumentDto>.Success(
+                _mapper.Map<DocumentDto>(doc),
+                ServiceStatusCodes.Ok,
+                "Ledger synchronization verified.");
+        }
+    }
+}

@@ -165,6 +165,17 @@ export function DashboardPage() {
                   </Button>
                 </Link>
               )}
+              {user?.role !== 'Admin' && (
+                <Link to="/verify">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="bg-white/10 border-white/25 text-white hover:bg-white/20"
+                  >
+                    Verify a PDF
+                  </Button>
+                </Link>
+              )}
             </div>
           </div>
 

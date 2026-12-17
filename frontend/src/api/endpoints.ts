@@ -1,7 +1,10 @@
 import { apiRequest } from './client';
 import type {
+  AttestStatus,
   BuyerDto,
   DispatchResultDto,
+  DocumentDto,
+  DocumentType,
   ExportOrderDto,
   OrderStatus,
   ShipmentDto,
@@ -9,6 +12,7 @@ import type {
   UserDto,
   UserProfileDto,
   UserRole,
+  VerifyDocumentResultDto,
 } from '../types/api';
 
 export const authApi = {
@@ -151,5 +155,37 @@ export const ordersApi = {
     apiRequest<{ message: string; order: ExportOrderDto }>(`/api/export-orders/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
+    }),
+};
+
+export const documentsApi = {
+  getByShipment: (shipmentId: string) =>
+    apiRequest<DocumentDto[]>(`/api/shipments/${shipmentId}/documents`),
+  getById: (id: string) => apiRequest<DocumentDto>(`/api/documents/${id}`),
+  upload: (shipmentId: string, documentType: DocumentType, file: File) => {
+    const form = new FormData();
+    form.append('document_type', documentType);
+    form.append('file', file);
+    return apiRequest<{ message: string; document: DocumentDto }>(
+      `/api/shipments/${shipmentId}/documents`,
+      { method: 'POST', body: form },
+    );
+  },
+  attest: (id: string, decision: Exclude<AttestStatus, 'Pending'>) =>
+    apiRequest<{ message: string; document: DocumentDto }>(`/api/documents/${id}/attest`, {
+      method: 'POST',
+      body: JSON.stringify({ decision }),
+    }),
+  verify: (id: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return apiRequest<VerifyDocumentResultDto>(`/api/documents/${id}/verify`, {
+      method: 'POST',
+      body: form,
+    });
+  },
+  retryLedger: (id: string) =>
+    apiRequest<{ message: string; document: DocumentDto }>(`/api/documents/${id}/retry-ledger`, {
+      method: 'POST',
     }),
 };
