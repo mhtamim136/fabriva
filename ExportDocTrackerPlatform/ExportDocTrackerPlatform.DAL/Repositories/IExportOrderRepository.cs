@@ -1,0 +1,13 @@
+using ExportDocTrackerPlatform.DAL.Model;
+
+namespace ExportDocTrackerPlatform.DAL.Repositories
+{
+    public interface IExportOrderRepository
+    {
+        Task<List<ExportOrder>> GetOrdersWithBuyerAsync(Guid? buyerIdFilter = null);
+        Task<ExportOrder?> GetByIdWithBuyerAsync(Guid id, bool asNoTracking = true);
+        Task<bool> ExistsByOrderNumberAsync(string orderNumber);
+        Task AddAsync(ExportOrder order);
+        Task SaveChangesAsync();
+    }
+}

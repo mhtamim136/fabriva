@@ -1,0 +1,20 @@
+{
+  "name": "export-docs",
+  "version": "1.0.0",
+  "description": "Hyperledger Fabric TypeScript chaincode for ExportDocTrackerPlatform",
+  "main": "dist/index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "fabric-chaincode-node start"
+  },
+  "dependencies": {
+    "fabric-contract-api": "^2.5.8",
+    "fabric-shim": "^2.5.8"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

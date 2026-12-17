@@ -14,8 +14,12 @@ namespace ExportDocTrackerPlatform.BLL
             services.AddAutoMapper(cfg => { }, typeof(ProgramMapper).Assembly);
 
             services.AddScoped<ICurrentUserService, CurrentUserService>();
+            services.AddScoped<IBuyerAccessService, BuyerAccessService>();
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IUserService, UserService>();
+            services.AddScoped<IShipmentService, ShipmentService>();
+            services.AddScoped<IBuyerService, BuyerService>();
+            services.AddScoped<IExportOrderService, ExportOrderService>();
             services.AddScoped<IDocumentService, DocumentService>();
 
             return services;

@@ -1,0 +1,22 @@
+{
+  "name": "fabric-gateway",
+  "version": "1.0.0",
+  "description": "Node.js Express Gateway bridging .NET ExportDocTrackerPlatform to Hyperledger Fabric with dual Org1/Org2 identities",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.12.6",
+    "@hyperledger/fabric-gateway": "^1.7.1",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

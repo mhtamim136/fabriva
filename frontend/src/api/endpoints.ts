@@ -1,8 +1,14 @@
 import { apiRequest } from './client';
 import type {
   AttestStatus,
+  BuyerDto,
+  DispatchResultDto,
   DocumentDto,
   DocumentType,
+  ExportOrderDto,
+  OrderStatus,
+  ShipmentDto,
+  ShipmentHistoryDto,
   UserDto,
   UserProfileDto,
   UserRole,
@@ -47,6 +53,106 @@ export const usersApi = {
     payload: { current_password: string; new_password: string },
   ) =>
     apiRequest<{ message: string }>(`/api/users/${id}/password`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const shipmentsApi = {
+  getAll: () => apiRequest<ShipmentDto[]>('/api/shipments'),
+  getById: (id: string) => apiRequest<ShipmentDto>(`/api/shipments/${id}`),
+  create: (payload: {
+    shipment_number: string;
+    export_order_id: string;
+    bl_number: string | null;
+    vessel: string | null;
+    port_of_loading: string | null;
+    port_of_discharge: string | null;
+    etd: string | null;
+  }) =>
+    apiRequest<{ message: string; shipment: ShipmentDto }>('/api/shipments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  update: (
+    id: string,
+    payload: {
+      bl_number: string | null;
+      vessel: string | null;
+      port_of_loading: string | null;
+      port_of_discharge: string | null;
+      etd: string | null;
+    },
+  ) =>
+    apiRequest<{ message: string; shipment: ShipmentDto }>(`/api/shipments/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  dispatch: (id: string) =>
+    apiRequest<DispatchResultDto>(`/api/shipments/${id}/dispatch`, { method: 'PUT' }),
+  deliver: (id: string) =>
+    apiRequest<{ message: string; shipment: ShipmentDto }>(`/api/shipments/${id}/deliver`, {
+      method: 'PUT',
+    }),
+  getHistory: (id: string) => apiRequest<ShipmentHistoryDto>(`/api/shipments/${id}/history`),
+};
+
+export const buyersApi = {
+  getAll: () => apiRequest<BuyerDto[]>('/api/buyers'),
+  getById: (id: string) => apiRequest<BuyerDto>(`/api/buyers/${id}`),
+  create: (payload: {
+    user_id: string | null;
+    name: string;
+    country: string;
+    email: string;
+    contact_person: string | null;
+  }) =>
+    apiRequest<{ message: string; buyer: BuyerDto }>('/api/buyers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  update: (
+    id: string,
+    payload: {
+      user_id: string | null;
+      name: string;
+      country: string;
+      email: string;
+      contact_person: string | null;
+    },
+  ) =>
+    apiRequest<{ message: string; buyer: BuyerDto }>(`/api/buyers/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const ordersApi = {
+  getAll: () => apiRequest<ExportOrderDto[]>('/api/export-orders'),
+  getById: (id: string) => apiRequest<ExportOrderDto>(`/api/export-orders/${id}`),
+  create: (payload: {
+    order_number: string;
+    buyer_id: string;
+    product_description: string;
+    quantity: number;
+    total_amount: number;
+    order_date: string | null;
+  }) =>
+    apiRequest<{ message: string; order: ExportOrderDto }>('/api/export-orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  update: (
+    id: string,
+    payload: {
+      product_description: string;
+      quantity: number;
+      total_amount: number;
+      order_date: string | null;
+      status: OrderStatus | null;
+    },
+  ) =>
+    apiRequest<{ message: string; order: ExportOrderDto }>(`/api/export-orders/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
