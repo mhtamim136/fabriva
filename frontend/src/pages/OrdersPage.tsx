@@ -1,0 +1,345 @@
+import { useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Pencil, Plus } from 'lucide-react';
+import { ApiError } from '../api/client';
+import { buyersApi, ordersApi } from '../api/endpoints';
+import { useAuth } from '../auth/AuthContext';
+import { useToast } from '../components/ToastProvider';
+import {
+  Button,
+  Card,
+  FieldLabel,
+  Input,
+  Modal,
+  PageHeader,
+  Select,
+  StatusBadge,
+} from '../components/ui';
+import { formatCurrency, formatDate, toDateInputValue } from '../lib/utils';
+import type { ExportOrderDto, OrderStatus } from '../types/api';
+
+const ORDER_FILTERS: Array<{ value: 'All' | OrderStatus; label: string }> = [
+  { value: 'All', label: 'All' },
+  { value: 'Pending', label: 'Pending' },
+  { value: 'InProduction', label: 'In Production' },
+  { value: 'Shipped', label: 'Shipped' },
+  { value: 'Delivered', label: 'Delivered' },
+];
+
+export function OrdersPage() {
+  const { user } = useAuth();
+  const { notify } = useToast();
+  const queryClient = useQueryClient();
+  const canMutate = user?.role === 'Exporter' || user?.role === 'Admin';
+
+  const [statusFilter, setStatusFilter] = useState<'All' | OrderStatus>('All');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<ExportOrderDto | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const [orderNumber, setOrderNumber] = useState('');
+  const [buyerId, setBuyerId] = useState('');
+  const [description, setDescription] = useState('');
+  const [quantity, setQuantity] = useState('1000');
+  const [totalAmount, setTotalAmount] = useState('5000');
+  const [orderDate, setOrderDate] = useState('');
+  const [editStatus, setEditStatus] = useState<OrderStatus>('Pending');
+
+  const { data: orders = [], isLoading } = useQuery({
+    queryKey: ['orders'],
+    queryFn: ordersApi.getAll,
+  });
+
+  const { data: buyers = [] } = useQuery({
+    queryKey: ['buyers'],
+    queryFn: buyersApi.getAll,
+    enabled: canMutate,
+  });
+
+  const openCreate = () => {
+    setEditing(null);
+    setOrderNumber('');
+    setBuyerId(buyers[0]?.id ?? '');
+    setDescription('');
+    setQuantity('1000');
+    setTotalAmount('5000');
+    setOrderDate(new Date().toISOString().slice(0, 10));
+    setEditStatus('Pending');
+    setFormError(null);
+    setModalOpen(true);
+  };
+
+  const openEdit = (order: ExportOrderDto) => {
+    setEditing(order);
+    setOrderNumber(order.order_number);
+    setBuyerId(order.buyer_id);
+    setDescription(order.product_description);
+    setQuantity(String(order.quantity));
+    setTotalAmount(String(order.total_amount));
+    setOrderDate(toDateInputValue(order.order_date));
+    setEditStatus(order.status);
+    setFormError(null);
+    setModalOpen(true);
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      if (editing) {
+        return ordersApi.update(editing.id, {
+          product_description: description.trim(),
+          quantity: Number(quantity),
+          total_amount: Number(totalAmount),
+          order_date: orderDate || null,
+          status: editStatus,
+        });
+      }
+      return ordersApi.create({
+        order_number: orderNumber.trim(),
+        buyer_id: buyerId,
+        product_description: description.trim(),
+        quantity: Number(quantity),
+        total_amount: Number(totalAmount),
+        order_date: orderDate || null,
+      });
+    },
+    onSuccess: (res) => {
+      notify(res.message, 'success');
+      void queryClient.invalidateQueries({ queryKey: ['orders'] });
+      setModalOpen(false);
+    },
+    onError: (err) => {
+      setFormError(err instanceof ApiError ? err.message : 'Failed to save order.');
+    },
+  });
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    saveMutation.mutate();
+  };
+
+  const visible = orders.filter((o) => statusFilter === 'All' || o.status === statusFilter);
+
+  return (
+    <div>
+      <PageHeader
+        title="Export Purchase Orders"
+        subtitle={
+          user?.role === 'Buyer'
+            ? 'Purchase orders assigned to your buyer organization.'
+            : 'Track garment purchase orders from booking through factory production and shipment.'
+        }
+        action={
+          canMutate && (
+            <Button onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              New Export Order
+            </Button>
+          )
+        }
+      />
+
+      <Card>
+        <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center gap-2">
+          {ORDER_FILTERS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              onClick={() => setStatusFilter(f.value)}
+              className={`rounded-full px-3.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
+                statusFilter === f.value
+                  ? 'bg-[#0B2239] text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="md:hidden divide-y divide-slate-200">
+          {isLoading ? (
+            <div className="p-5 text-sm text-slate-500">Loading export orders...</div>
+          ) : visible.length === 0 ? (
+            <div className="p-5 text-sm text-slate-500">No export orders match this filter.</div>
+          ) : (
+            visible.map((o) => {
+              const locked = o.status === 'Shipped' || o.status === 'Delivered';
+              return (
+                <div key={o.id} className="p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-sm font-semibold text-slate-900">{o.order_number}</span>
+                    <StatusBadge value={o.status} />
+                  </div>
+                  <div className="text-xs font-medium text-slate-700">{o.buyer_name}</div>
+                  <div className="text-xs text-slate-500">{o.product_description}</div>
+                  <div className="flex items-center justify-between text-xs pt-1">
+                    <span className="text-slate-500">
+                      {o.quantity.toLocaleString()} pcs · {formatDate(o.order_date)}
+                    </span>
+                    <span className="font-semibold text-slate-900 tabular-nums">
+                      {formatCurrency(o.total_amount)}
+                    </span>
+                  </div>
+                  {canMutate && (
+                    <div className="flex justify-end pt-1">
+                      <Button size="sm" variant="outline" disabled={locked} onClick={() => openEdit(o)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50 text-xs font-medium text-slate-500 border-b border-slate-200">
+              <tr>
+                <th className="px-4 py-3">Order #</th>
+                <th className="px-4 py-3">Buyer</th>
+                <th className="px-4 py-3">Merchandise</th>
+                <th className="px-4 py-3 text-right">Qty</th>
+                <th className="px-4 py-3 text-right">Contract Value</th>
+                <th className="px-4 py-3 text-center">Booked</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                {canMutate && <th className="px-4 py-3 text-right">Action</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={canMutate ? 8 : 7} className="px-4 py-6 text-slate-500">Loading export orders...</td>
+                </tr>
+              ) : visible.length === 0 ? (
+                <tr>
+                  <td colSpan={canMutate ? 8 : 7} className="px-4 py-6 text-slate-500">No export orders match this filter.</td>
+                </tr>
+              ) : (
+                visible.map((o) => {
+                  const locked = o.status === 'Shipped' || o.status === 'Delivered';
+                  return (
+                    <tr key={o.id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3 font-mono font-medium text-slate-900">{o.order_number}</td>
+                      <td className="px-4 py-3 text-slate-700 font-medium">{o.buyer_name}</td>
+                      <td className="px-4 py-3 text-slate-600 max-w-xs truncate">{o.product_description}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-slate-700">
+                        {o.quantity.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums font-medium text-slate-900">
+                        {formatCurrency(o.total_amount)}
+                      </td>
+                      <td className="px-4 py-3 text-center text-xs text-slate-500 whitespace-nowrap">
+                        {formatDate(o.order_date)}
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <StatusBadge value={o.status} />
+                      </td>
+                      {canMutate && (
+                        <td className="px-4 py-3 text-right">
+                          <Button size="sm" variant="outline" disabled={locked} onClick={() => openEdit(o)}>
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Modal
+        open={modalOpen}
+        title={editing ? `Edit Order — ${editing.order_number}` : 'Create Export Order'}
+        onClose={() => setModalOpen(false)}
+      >
+        {formError && (
+          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {formError}
+          </div>
+        )}
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          <div>
+            <FieldLabel label="Order Number" required />
+            <Input
+              required
+              disabled={Boolean(editing)}
+              value={orderNumber}
+              onChange={(e) => setOrderNumber(e.target.value)}
+              placeholder="EXP-2027-0201"
+              className="font-mono"
+            />
+          </div>
+
+          <div>
+            <FieldLabel label="Buyer" required />
+            <Select
+              required
+              disabled={Boolean(editing)}
+              value={buyerId}
+              onChange={(e) => setBuyerId(e.target.value)}
+            >
+              <option value="">Select buyer...</option>
+              {buyers.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name} ({b.country})
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div>
+            <FieldLabel label="Merchandise Description" required />
+            <Input
+              required
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Men's Cotton Knit Polo Shirts"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <FieldLabel label="Quantity (pcs)" required />
+              <Input type="number" min={1} required value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+            </div>
+            <div>
+              <FieldLabel label="Total Amount (USD)" required />
+              <Input type="number" min="0.01" step="0.01" required value={totalAmount} onChange={(e) => setTotalAmount(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <FieldLabel label="Order Date" />
+              <Input type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
+            </div>
+            {editing && (
+              <div>
+                <FieldLabel label="Production Stage" />
+                <Select value={editStatus} onChange={(e) => setEditStatus(e.target.value as OrderStatus)}>
+                  {editing.status === 'Pending' && <option value="Pending">Pending</option>}
+                  <option value="InProduction">InProduction</option>
+                </Select>
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={saveMutation.isPending}>
+              {saveMutation.isPending ? 'Saving...' : editing ? 'Save Changes' : 'Create Order'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

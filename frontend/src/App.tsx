@@ -4,8 +4,10 @@ import { AuthProvider } from './auth/AuthContext';
 import { AppShell } from './components/AppShell';
 import { ProtectedRoute, RoleRoute } from './components/RouteGuards';
 import { ToastProvider } from './components/ToastProvider';
+import { BuyersPage } from './pages/BuyersPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
+import { OrdersPage } from './pages/OrdersPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ShipmentsPage } from './pages/ShipmentsPage';
 import { UsersAdminPage } from './pages/UsersAdminPage';
@@ -33,6 +35,14 @@ export function App() {
                   <Route path="/dashboard" element={<DashboardPage />} />
                   <Route path="/shipments" element={<ShipmentsPage />} />
                   <Route path="/profile" element={<ProfilePage />} />
+
+                  <Route element={<RoleRoute allowedRoles={['Exporter', 'Admin']} />}>
+                    <Route path="/buyers" element={<BuyersPage />} />
+                  </Route>
+
+                  <Route element={<RoleRoute allowedRoles={['Exporter', 'Buyer', 'Admin']} />}>
+                    <Route path="/orders" element={<OrdersPage />} />
+                  </Route>
 
                   <Route element={<RoleRoute allowedRoles={['Admin']} />}>
                     <Route path="/admin/users" element={<UsersAdminPage />} />

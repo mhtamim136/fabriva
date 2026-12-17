@@ -9,6 +9,7 @@ export type DocumentType =
   | 'CertificateOfOrigin';
 export type AttestStatus = 'Pending' | 'Attested' | 'Rejected';
 export type ChecklistStatus = 'Pending' | 'Uploaded' | 'Attested';
+export type OrderStatus = 'Pending' | 'InProduction' | 'Shipped' | 'Delivered';
 
 export interface UserProfileDto {
   id: string;
@@ -91,4 +92,25 @@ export interface ShipmentHistoryDto {
   ledger_available: boolean;
   ledger_history: FabricHistoryEntry[] | null;
   fallback_events: ShipmentHistoryEventDto[];
+}
+
+export interface BuyerDto {
+  id: string;
+  user_id: string | null;
+  name: string;
+  country: string;
+  email: string;
+  contact_person: string | null;
+}
+
+export interface ExportOrderDto {
+  id: string;
+  order_number: string;
+  buyer_id: string;
+  buyer_name: string;
+  product_description: string;
+  quantity: number;
+  total_amount: number;
+  order_date: string;
+  status: OrderStatus;
 }

@@ -30,6 +30,8 @@ namespace ExportDocTrackerPlatform.DAL
                 client.BaseAddress = new Uri(baseUrl);
                 client.Timeout = TimeSpan.FromSeconds(5);
             });
+            services.AddScoped<IBuyerRepository, BuyerRepository>();
+            services.AddScoped<IExportOrderRepository, ExportOrderRepository>();
 
             return services;
         }

@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   Anchor,
   ArrowRight,
   CheckCircle2,
   Clock,
+  Building2,
   FileCheck2,
   Landmark,
   Package,
@@ -12,6 +14,7 @@ import {
   Ship,
 } from 'lucide-react';
 import { shipmentsApi } from '../api/endpoints';
+import { buyersApi, ordersApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { ComplianceBar } from '../components/RouteTrack';
 import { Button, Card, StatusBadge } from '../components/ui';
@@ -26,6 +29,93 @@ const JOURNEY_STEPS = [
 
 export function DashboardPage() {
   const { user } = useAuth();
+  const canViewBuyers = user?.role === 'Exporter' || user?.role === 'Admin';
+  const canViewOrders = user?.role === 'Exporter' || user?.role === 'Buyer' || user?.role === 'Admin';
+
+  const ordersQuery = useQuery({
+    queryKey: ['orders'],
+    queryFn: ordersApi.getAll,
+    enabled: canViewOrders,
+  });
+
+  const buyersQuery = useQuery({
+    queryKey: ['buyers'],
+    queryFn: buyersApi.getAll,
+    enabled: canViewBuyers,
+  });
+
+  const orders = ordersQuery.data ?? [];
+  const buyers = buyersQuery.data ?? [];
+
+  const kpis = [
+    ...(canViewOrders
+      ? [
+          {
+            label: 'Export Orders',
+            value: orders.length,
+            to: '/orders',
+            icon: Package,
+            tone: 'text-indigo-700 bg-indigo-50',
+          },
+        ]
+      : []),
+    ...(canViewBuyers
+      ? [
+          {
+            label: 'Registered Buyers',
+            value: buyers.length,
+            to: '/buyers',
+            icon: Building2,
+            tone: 'text-amber-700 bg-amber-50',
+          },
+        ]
+      : []),
+  ];
+
+  const shipmentsQuery = useQuery({
+    queryKey: ['shipments'],
+    queryFn: shipmentsApi.getAll,
+  });
+
+  const shipments = shipmentsQuery.data ?? [];
+  const totalSlots = shipments.length * 5;
+  const approvedSlots = shipments.reduce(
+    (sum, s) => sum + s.checklist.filter((c) => c.status === 'Attested').length,
+    0,
+  );
+  const readinessPct = totalSlots > 0 ? Math.round((approvedSlots / totalSlots) * 100) : 0;
+
+  const readyToDispatch = shipments.filter(
+    (s) => s.status === 'Created' && s.checklist.filter((c) => c.status === 'Attested').length === 5,
+  );
+
+  const actionQueue = shipments.filter((s) => {
+    if (!user) return false;
+    if (user.role === 'Bank') {
+      return s.status === 'Created' && s.checklist.some((c) => c.document_type === 'LC' && c.status === 'Uploaded');
+    }
+    if (user.role === 'Admin') {
+      return s.status === 'Created' && s.checklist.some((c) => c.document_type !== 'LC' && c.status === 'Uploaded');
+    }
+    if (user.role === 'Buyer') {
+      return s.status === 'Dispatched';
+    }
+    return s.status === 'Created';
+  });
+
+  const queueTitle =
+    user?.role === 'Bank'
+      ? 'Waiting for Bank LC Approval'
+      : user?.role === 'Admin'
+        ? 'Waiting for Port Authority Approval'
+        : user?.role === 'Buyer'
+          ? 'Dispatched Shipments to Confirm'
+          : 'Shipments in Preparation';
+
+  const summaryHint =
+    actionQueue.length > 0
+      ? `You have ${actionQueue.length} shipment${actionQueue.length === 1 ? '' : 's'} needing attention today.`
+      : 'All active items in your queue are up to date.';
 
   const shipmentsQuery = useQuery({
     queryKey: ['shipments'],
@@ -87,8 +177,20 @@ export function DashboardPage() {
             </h1>
             <p className="mt-1.5 text-sm text-slate-200">{summaryHint}</p>
             <div className="mt-4 flex flex-wrap gap-2.5">
+              {canViewOrders && (
+                <Link to="/orders">
+                  <Button variant="primary" size="sm">
+                    <Package className="h-3.5 w-3.5" />
+                    Export Orders
+                  </Button>
+                </Link>
+              )}
               <Link to="/shipments">
-                <Button variant="primary" size="sm">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="bg-white/10 border-white/25 text-white hover:bg-white/20"
+                >
                   View Shipments
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Button>
