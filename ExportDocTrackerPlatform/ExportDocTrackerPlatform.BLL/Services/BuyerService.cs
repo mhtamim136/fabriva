@@ -1,0 +1,138 @@
+using AutoMapper;
+using ExportDocTrackerPlatform.BLL.DTOs.Buyers;
+using ExportDocTrackerPlatform.DAL.Model;
+using ExportDocTrackerPlatform.DAL.Repositories;
+
+namespace ExportDocTrackerPlatform.BLL.Services
+{
+    public class BuyerService : IBuyerService
+    {
+        private readonly IBuyerRepository _buyerRepository;
+        private readonly IUserRepository _userRepository;
+        private readonly IMapper _mapper;
+
+        public BuyerService(IBuyerRepository buyerRepository, IUserRepository userRepository, IMapper mapper)
+        {
+            _buyerRepository = buyerRepository;
+            _userRepository = userRepository;
+            _mapper = mapper;
+        }
+
+        public async Task<ServiceResult<BuyerDto>> CreateAsync(CreateBuyerDto dto)
+        {
+            var normalizedName = dto.name.Trim();
+            var normalizedCountry = dto.country.Trim();
+            if (normalizedName.Length < 2)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.BadRequest, "Buyer name must be at least 2 non-whitespace characters.");
+            }
+            if (normalizedCountry.Length < 2)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.BadRequest, "Country must be at least 2 non-whitespace characters.");
+            }
+
+            var userValidation = await ValidateLinkedUserAsync(dto.user_id, excludeBuyerId: null);
+            if (!userValidation.IsSuccess)
+            {
+                return ServiceResult<BuyerDto>.Fail(userValidation.StatusCode, userValidation.Message!);
+            }
+
+            var buyer = _mapper.Map<Buyer>(dto);
+            buyer.id = Guid.NewGuid();
+            buyer.name = normalizedName;
+            buyer.country = normalizedCountry;
+            buyer.email = dto.email.Trim().ToLowerInvariant();
+            buyer.contact_person = string.IsNullOrWhiteSpace(dto.contact_person) ? null : dto.contact_person.Trim();
+
+            await _buyerRepository.AddAsync(buyer);
+            await _buyerRepository.SaveChangesAsync();
+
+            return ServiceResult<BuyerDto>.Success(_mapper.Map<BuyerDto>(buyer), ServiceStatusCodes.Created, "Buyer created successfully.");
+        }
+
+        public async Task<ServiceResult<List<BuyerDto>>> GetAllAsync()
+        {
+            var buyers = await _buyerRepository.GetAllOrderedAsync();
+            return ServiceResult<List<BuyerDto>>.Success(_mapper.Map<List<BuyerDto>>(buyers));
+        }
+
+        public async Task<ServiceResult<BuyerDto>> GetByIdAsync(Guid id)
+        {
+            var buyer = await _buyerRepository.GetByIdAsync(id, asNoTracking: true);
+            if (buyer == null)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.NotFound, "Buyer not found.");
+            }
+
+            return ServiceResult<BuyerDto>.Success(_mapper.Map<BuyerDto>(buyer));
+        }
+
+        public async Task<ServiceResult<BuyerDto>> UpdateAsync(Guid id, UpdateBuyerDto dto)
+        {
+            var buyer = await _buyerRepository.GetByIdAsync(id, asNoTracking: false);
+            if (buyer == null)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.NotFound, "Buyer not found.");
+            }
+
+            var normalizedName = dto.name.Trim();
+            var normalizedCountry = dto.country.Trim();
+            if (normalizedName.Length < 2)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.BadRequest, "Buyer name must be at least 2 non-whitespace characters.");
+            }
+            if (normalizedCountry.Length < 2)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.BadRequest, "Country must be at least 2 non-whitespace characters.");
+            }
+
+            var userValidation = await ValidateLinkedUserAsync(dto.user_id, excludeBuyerId: id);
+            if (!userValidation.IsSuccess)
+            {
+                return ServiceResult<BuyerDto>.Fail(userValidation.StatusCode, userValidation.Message!);
+            }
+
+            buyer.user_id = dto.user_id;
+            buyer.name = normalizedName;
+            buyer.country = normalizedCountry;
+            buyer.email = dto.email.Trim().ToLowerInvariant();
+            buyer.contact_person = string.IsNullOrWhiteSpace(dto.contact_person) ? null : dto.contact_person.Trim();
+
+            await _buyerRepository.SaveChangesAsync();
+
+            return ServiceResult<BuyerDto>.Success(_mapper.Map<BuyerDto>(buyer), ServiceStatusCodes.Ok, "Buyer updated successfully.");
+        }
+
+        private async Task<ServiceResult<bool>> ValidateLinkedUserAsync(Guid? userId, Guid? excludeBuyerId)
+        {
+            if (!userId.HasValue)
+            {
+                return ServiceResult<bool>.Success(true);
+            }
+
+            if (userId.Value == Guid.Empty)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "Invalid user_id.");
+            }
+
+            var linkedUser = await _userRepository.GetByIdAsync(userId.Value, includeProfile: false, asNoTracking: true);
+            if (linkedUser == null)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.NotFound, "Linked user not found.");
+            }
+
+            if (linkedUser.role != UserRole.Buyer)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "Linked user must have the Buyer role.");
+            }
+
+            var alreadyLinked = await _buyerRepository.IsUserLinkedToAnotherBuyerAsync(userId.Value, excludeBuyerId);
+            if (alreadyLinked)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.Conflict, "This user is already linked to another buyer.");
+            }
+
+            return ServiceResult<bool>.Success(true);
+        }
+    }
+}

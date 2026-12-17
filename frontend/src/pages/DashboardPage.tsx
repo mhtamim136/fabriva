@@ -1,13 +1,15 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
+  Building2,
   FileCheck2,
   Landmark,
   Package,
   ShieldCheck,
   Ship,
   UserCog,
-  Users,
 } from 'lucide-react';
+import { buyersApi, ordersApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { Button, Card } from '../components/ui';
 import { getTimeGreeting } from '../lib/utils';
@@ -21,6 +23,48 @@ const JOURNEY_STEPS = [
 
 export function DashboardPage() {
   const { user } = useAuth();
+  const canViewBuyers = user?.role === 'Exporter' || user?.role === 'Admin';
+  const canViewOrders = user?.role === 'Exporter' || user?.role === 'Buyer' || user?.role === 'Admin';
+
+  const ordersQuery = useQuery({
+    queryKey: ['orders'],
+    queryFn: ordersApi.getAll,
+    enabled: canViewOrders,
+  });
+
+  const buyersQuery = useQuery({
+    queryKey: ['buyers'],
+    queryFn: buyersApi.getAll,
+    enabled: canViewBuyers,
+  });
+
+  const orders = ordersQuery.data ?? [];
+  const buyers = buyersQuery.data ?? [];
+
+  const kpis = [
+    ...(canViewOrders
+      ? [
+          {
+            label: 'Export Orders',
+            value: orders.length,
+            to: '/orders',
+            icon: Package,
+            tone: 'text-indigo-700 bg-indigo-50',
+          },
+        ]
+      : []),
+    ...(canViewBuyers
+      ? [
+          {
+            label: 'Registered Buyers',
+            value: buyers.length,
+            to: '/buyers',
+            icon: Building2,
+            tone: 'text-amber-700 bg-amber-50',
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="space-y-6">
@@ -36,27 +80,27 @@ export function DashboardPage() {
               {getTimeGreeting()}, {user?.name}
             </h1>
             <p className="mt-1.5 text-sm text-slate-200">
-              Your FABRIVA workspace is ready. Manage profile security and coordinate clearance tasks.
+              Manage registered buyers, purchase orders, and clearance preparation in one place.
             </p>
             <div className="mt-4 flex flex-wrap gap-2.5">
+              {canViewOrders && (
+                <Link to="/orders">
+                  <Button variant="primary" size="sm">
+                    <Package className="h-3.5 w-3.5" />
+                    Export Orders
+                  </Button>
+                </Link>
+              )}
               <Link to="/profile">
-                <Button variant="primary" size="sm">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="bg-white/10 border-white/25 text-white hover:bg-white/20"
+                >
                   <UserCog className="h-3.5 w-3.5" />
                   Profile &amp; Security
                 </Button>
               </Link>
-              {user?.role === 'Admin' && (
-                <Link to="/admin/users">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="bg-white/10 border-white/25 text-white hover:bg-white/20"
-                  >
-                    <Users className="h-3.5 w-3.5" />
-                    Team &amp; Roles
-                  </Button>
-                </Link>
-              )}
             </div>
           </div>
         </div>
@@ -102,18 +146,28 @@ export function DashboardPage() {
         </div>
       </Card>
 
-      <Card className="p-5 text-xs text-slate-600 space-y-1">
-        <div className="font-semibold text-slate-900">Your Role Responsibilities</div>
-        <p className="leading-relaxed">
-          {user?.role === 'Exporter'
-            ? 'Manage buyers and export orders, upload all 5 shipping PDFs, and dispatch shipments once every document is approved.'
-            : user?.role === 'Bank'
-              ? 'Review uploaded Letter of Credit files, approve or reject them, and verify PDF authenticity.'
-              : user?.role === 'Admin'
-                ? 'Review and approve Commercial Invoice, Packing List, Bill of Lading, and Certificate of Origin files, and manage team accounts.'
-                : 'Verify received PDFs against original records and confirm delivery when cargo arrives.'}
-        </p>
-      </Card>
+      {kpis.length > 0 && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {kpis.map((kpi) => {
+            const Icon = kpi.icon;
+            return (
+              <Link key={kpi.label} to={kpi.to} className="group">
+                <Card className="p-4 sm:p-5 flex items-center justify-between gap-2 group-hover:border-blue-300 transition-colors">
+                  <div>
+                    <div className="text-xs font-medium text-slate-500">{kpi.label}</div>
+                    <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
+                      {kpi.value}
+                    </div>
+                  </div>
+                  <div className={`rounded-xl p-2.5 shrink-0 ${kpi.tone}`}>
+                    <Icon className="h-5 w-5" />
+                  </div>
+                </Card>
+              </Link>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,0 +1,1159 @@
+{
+  "info": {
+    "_postman_id": "a75ca02a-a9ef-4230-8167-export-doc-tracker",
+    "name": "FABRIVA API (Complete Collection)",
+    "description": "Complete runnable Postman collection for FABRIVA (Fabric & Apparel Blockchain Records Integrity Verification Authority) covering all endpoints + negative tests + full Hyperledger Fabric dispatch/attest/verify/deliver flow.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:5000" },
+    { "key": "admin_user_id", "value": "202601a4-7e3b-4c91-9b20-8f4d1e2a0001" },
+    { "key": "exporter_user_id", "value": "202602b8-5d1f-4a73-8e42-7c9a3b5f0002" },
+    { "key": "buyer_user_id", "value": "202603c9-2a6e-4f18-a614-5d8e9c1b0003" },
+    { "key": "bank_user_id", "value": "202604d2-8f3c-4b57-9129-3a7f6e4d0004" },
+    { "key": "user_id", "value": "202601a4-7e3b-4c91-9b20-8f4d1e2a0001" },
+    { "key": "buyer_id", "value": "2026b1e7-4c9a-4d21-8356-9a2f7b1c0101" },
+    { "key": "order_id", "value": "2026e2f5-9a1b-4e83-b472-6c8d4a3e0201" },
+    { "key": "shipment_id", "value": "2026c3a8-6b4d-4f92-9581-4e7b2d9f0301" },
+    { "key": "demo_order_id", "value": "" },
+    { "key": "demo_shipment_id", "value": "" },
+    { "key": "document_id", "value": "" },
+    { "key": "doc_lc_id", "value": "" },
+    { "key": "doc_inv_id", "value": "" },
+    { "key": "doc_pl_id", "value": "" },
+    { "key": "doc_bl_id", "value": "" },
+    { "key": "doc_coo_id", "value": "" },
+    { "key": "created_user_id", "value": "" },
+    { "key": "created_buyer_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "POST Login (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Admin login returns 200', () => pm.response.to.have.status(200));",
+                  "const res = pm.response.json();",
+                  "pm.test('User returned without password', () => {",
+                  "    pm.expect(res.user).to.be.an('object');",
+                  "    pm.expect(res.user.password).to.be.undefined;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"tariq.admin@gmail.com\",\n  \"password\": \"Admin@123\"\n}"
+            },
+            "url": "{{base_url}}/api/auth/login"
+          }
+        },
+        {
+          "name": "GET Current User (Session Me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('GET /api/auth/me returns 200', () => pm.response.to.have.status(200));",
+                  "const res = pm.response.json();",
+                  "pm.test('Session user has email and no password', () => {",
+                  "    pm.expect(res.user.email).to.eql('tariq.admin@gmail.com');",
+                  "    pm.expect(res.user.password).to.be.undefined;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/auth/me"
+          }
+        },
+        {
+          "name": "POST Register User (Admin Only)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'tariq.admin@gmail.com', password: 'Admin@123' }) }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Register returns 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('created_user_id', pm.response.json().user.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Exporter {{$timestamp}}\",\n  \"email\": \"pm_exp_{{$timestamp}}_{{$randomInt}}@exporttracker.com\",\n  \"password\": \"Password@123\",\n  \"role\": \"Exporter\"\n}"
+            },
+            "url": "{{base_url}}/api/auth/register"
+          }
+        },
+        {
+          "name": "POST Register Invalid Role 99 (Negative 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Invalid numeric role returns 400', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Bad Role\",\n  \"email\": \"badrole@exporttracker.com\",\n  \"password\": \"Password@123\",\n  \"role\": 99\n}"
+            },
+            "url": "{{base_url}}/api/auth/register"
+          }
+        },
+        {
+          "name": "POST Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Logout returns 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Users & Profiles",
+      "item": [
+        {
+          "name": "GET All Users (Admin Only)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'tariq.admin@gmail.com', password: 'Admin@123' }) }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Get users returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns array without passwords', () => {",
+                  "    const list = pm.response.json();",
+                  "    pm.expect(list).to.be.an('array');",
+                  "    pm.expect(list[0].password).to.be.undefined;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/users"
+          }
+        },
+        {
+          "name": "GET User By ID (Admin Only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Get user returns 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/users/{{admin_user_id}}"
+          }
+        },
+        {
+          "name": "GET User Profile (Admin or Self)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Get profile returns 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/users/{{admin_user_id}}/profile"
+          }
+        },
+        {
+          "name": "PUT Update Own Profile (Self Only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Update own profile returns 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Tariq Mahmud\",\n  \"first_name\": \"Tariq\",\n  \"last_name\": \"Mahmud\",\n  \"address\": \"Dhaka Port Authority, Bangladesh\"\n}"
+            },
+            "url": "{{base_url}}/api/users/{{admin_user_id}}/profile"
+          }
+        },
+        {
+          "name": "PUT Change Own Password (Wrong Current -> 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Wrong current password returns 400', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"WrongPass123\",\n  \"new_password\": \"Admin@999\"\n}"
+            },
+            "url": "{{base_url}}/api/users/{{admin_user_id}}/password"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Buyers",
+      "item": [
+        {
+          "name": "POST Create Buyer (Exporter / Admin)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'arif.exporter@gmail.com', password: 'Exporter@123' }) }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Create buyer returns 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('created_buyer_id', pm.response.json().buyer.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"EuroStyle GmbH {{$randomInt}}\",\n  \"country\": \"Germany\",\n  \"email\": \"import_{{$timestamp}}@eurostyle.de\",\n  \"contact_person\": \"Lukas Weber\"\n}"
+            },
+            "url": "{{base_url}}/api/buyers"
+          }
+        },
+        {
+          "name": "GET All Buyers (Exporter / Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('List buyers returns 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/buyers"
+          }
+        },
+        {
+          "name": "GET Buyer By ID (Exporter / Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Get buyer returns 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/buyers/{{buyer_id}}"
+          }
+        },
+        {
+          "name": "PUT Update Buyer (Exporter / Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Update buyer returns 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"EuroStyle GmbH Updated\",\n  \"country\": \"Germany\",\n  \"email\": \"import@eurostyle.de\",\n  \"contact_person\": \"Lukas Weber Updated\"\n}"
+            },
+            "url": "{{base_url}}/api/buyers/{{created_buyer_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Export Orders",
+      "item": [
+        {
+          "name": "POST Create Export Order (Exporter / Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Create order returns 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('demo_order_id', pm.response.json().order.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_number\": \"EXP-PM-{{$timestamp}}-{{$randomInt}}\",\n  \"buyer_id\": \"{{buyer_id}}\",\n  \"product_description\": \"Men's Cotton Polo Shirts\",\n  \"quantity\": 5000,\n  \"total_amount\": 35000.00\n}"
+            },
+            "url": "{{base_url}}/api/export-orders"
+          }
+        },
+        {
+          "name": "GET All Export Orders (Buyer Filtered)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('List orders returns 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export-orders"
+          }
+        },
+        {
+          "name": "GET Export Order By ID (Buyer Own Only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Get order returns 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export-orders/{{demo_order_id}}"
+          }
+        },
+        {
+          "name": "PUT Update Export Order (InProduction Allowed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Update order returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status transitioned to InProduction', () => pm.expect(pm.response.json().order.status).to.eql('InProduction'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_description\": \"Men's Cotton Polo Shirts (In Production)\",\n  \"quantity\": 5000,\n  \"total_amount\": 35000.00,\n  \"status\": \"InProduction\"\n}"
+            },
+            "url": "{{base_url}}/api/export-orders/{{demo_order_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Shipments (CRUD & Blocked Dispatch)",
+      "item": [
+        {
+          "name": "POST Create Shipment + 5 Checklist Items",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Create shipment returns 201', () => pm.response.to.have.status(201));",
+                  "const shp = pm.response.json().shipment;",
+                  "pm.collectionVariables.set('demo_shipment_id', shp.id);",
+                  "pm.test('Auto-created 5 checklist docs', () => pm.expect(shp.checklist.length).to.eql(5));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shipment_number\": \"SHP-PM-{{$timestamp}}-{{$randomInt}}\",\n  \"export_order_id\": \"{{demo_order_id}}\",\n  \"vessel\": \"MSC Chattogram Star\",\n  \"port_of_loading\": \"Chattogram\",\n  \"port_of_discharge\": \"Gothenburg\",\n  \"etd\": \"2026-12-20T00:00:00Z\"\n}"
+            },
+            "url": "{{base_url}}/api/shipments"
+          }
+        },
+        {
+          "name": "GET All Shipments (Buyer Filtered)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('List shipments returns 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/shipments"
+          }
+        },
+        {
+          "name": "GET Shipment By ID + Checklist",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Get shipment returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has 5 checklist items', () => pm.expect(pm.response.json().checklist.length).to.eql(5));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}"
+          }
+        },
+        {
+          "name": "PUT Update Shipment Metadata (Created Only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Update shipment returns 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bl_number\": \"BL-PM-{{$timestamp}}-{{$randomInt}}\",\n  \"vessel\": \"MSC Bangladesh Express\",\n  \"port_of_loading\": \"Chattogram\",\n  \"port_of_discharge\": \"Gothenburg\",\n  \"etd\": \"2026-12-22T00:00:00Z\"\n}"
+            },
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}"
+          }
+        },
+        {
+          "name": "PUT Dispatch Blocked (Missing Docs -> 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Dispatch blocked with 400 and 5 missing docs', () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.dispatched).to.be.false;",
+                  "    pm.expect(res.missing_documents.length).to.eql(5);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/dispatch"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Documents (Upload, Attest, Verify, Retry)",
+      "item": [
+        {
+          "name": "POST Upload LC (Exporter)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Upload LC returns 201 on Fabric', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    const doc = pm.response.json().document;",
+                  "    pm.expect(doc.file_hash).to.have.lengthOf(64);",
+                  "    pm.expect(doc.file_path).to.be.undefined;",
+                  "    pm.collectionVariables.set('doc_lc_id', doc.id);",
+                  "    pm.collectionVariables.set('document_id', doc.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "document_type", "value": "LC", "type": "text" },
+                { "key": "file", "type": "file", "src": "postman/sample-lc.pdf" }
+              ]
+            },
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
+          }
+        },
+        {
+          "name": "POST Verify LC Before Attest -> NotAttested",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'erik.buyer@gmail.com', password: 'Buyer@123' }) }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Verify before attest returns NotAttested', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().status).to.eql('NotAttested');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "type": "file", "src": "postman/sample-lc.pdf" }
+              ]
+            },
+            "url": "{{base_url}}/api/documents/{{doc_lc_id}}/verify"
+          }
+        },
+        {
+          "name": "POST Upload CommercialInvoice (Exporter)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'arif.exporter@gmail.com', password: 'Exporter@123' }) }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Upload CommercialInvoice returns 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('doc_inv_id', pm.response.json().document.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "document_type", "value": "CommercialInvoice", "type": "text" },
+                { "key": "file", "type": "file", "src": "postman/sample-doc.pdf" }
+              ]
+            },
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
+          }
+        },
+        {
+          "name": "POST Upload PackingList (Exporter)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Upload PackingList returns 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('doc_pl_id', pm.response.json().document.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "document_type", "value": "PackingList", "type": "text" },
+                { "key": "file", "type": "file", "src": "postman/sample-doc.pdf" }
+              ]
+            },
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
+          }
+        },
+        {
+          "name": "POST Upload BillOfLading (Exporter)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Upload BillOfLading returns 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('doc_bl_id', pm.response.json().document.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "document_type", "value": "BillOfLading", "type": "text" },
+                { "key": "file", "type": "file", "src": "postman/sample-doc.pdf" }
+              ]
+            },
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
+          }
+        },
+        {
+          "name": "POST Upload CertificateOfOrigin (Exporter)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Upload CertificateOfOrigin returns 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('doc_coo_id', pm.response.json().document.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "document_type", "value": "CertificateOfOrigin", "type": "text" },
+                { "key": "file", "type": "file", "src": "postman/sample-doc.pdf" }
+              ]
+            },
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
+          }
+        },
+        {
+          "name": "GET Documents By Shipment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('List shipment docs returns 200 with 5 docs', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().length).to.eql(5);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
+          }
+        },
+        {
+          "name": "GET Single Document Details",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Get single doc returns 200 without file_path', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().file_path).to.be.undefined;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/documents/{{doc_lc_id}}"
+          }
+        },
+        {
+          "name": "POST Attest LC (Bank Only)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'nusrat.bank@gmail.com', password: 'Bank@123' }) }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Bank attested LC -> 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().document.attest_status).to.eql('Attested');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Attested\"\n}"
+            },
+            "url": "{{base_url}}/api/documents/{{doc_lc_id}}/attest"
+          }
+        },
+        {
+          "name": "POST Attest CommercialInvoice (Admin)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'tariq.admin@gmail.com', password: 'Admin@123' }) }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Admin attested CommercialInvoice -> 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"Attested\"\n}" },
+            "url": "{{base_url}}/api/documents/{{doc_inv_id}}/attest"
+          }
+        },
+        {
+          "name": "POST Attest PackingList (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Admin attested PackingList -> 200', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"Attested\"\n}" },
+            "url": "{{base_url}}/api/documents/{{doc_pl_id}}/attest"
+          }
+        },
+        {
+          "name": "POST Attest BillOfLading (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Admin attested BillOfLading -> 200', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"Attested\"\n}" },
+            "url": "{{base_url}}/api/documents/{{doc_bl_id}}/attest"
+          }
+        },
+        {
+          "name": "POST Attest CertificateOfOrigin (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Admin attested CertificateOfOrigin -> 200', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"Attested\"\n}" },
+            "url": "{{base_url}}/api/documents/{{doc_coo_id}}/attest"
+          }
+        },
+        {
+          "name": "POST Verify Genuine LC -> Verified",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'erik.buyer@gmail.com', password: 'Buyer@123' }) }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Verify genuine attested LC -> Verified', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().status).to.eql('Verified');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "file", "type": "file", "src": "postman/sample-lc.pdf" }]
+            },
+            "url": "{{base_url}}/api/documents/{{doc_lc_id}}/verify"
+          }
+        },
+        {
+          "name": "POST Verify Tampered LC -> Tampered",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Verify tampered LC -> Tampered', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().status).to.eql('Tampered');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "file", "type": "file", "src": "postman/sample-tampered.pdf" }]
+            },
+            "url": "{{base_url}}/api/documents/{{doc_lc_id}}/verify"
+          }
+        },
+        {
+          "name": "POST Retry Ledger Sync (Exporter / Admin)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'arif.exporter@gmail.com', password: 'Exporter@123' }) }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Retry-ledger succeeds -> 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/documents/{{doc_lc_id}}/retry-ledger"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Complete Dispatch, Deliver & Ledger History",
+      "item": [
+        {
+          "name": "PUT Dispatch Shipment (All 5 Attested -> 200)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'arif.exporter@gmail.com', password: 'Exporter@123' }) }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Dispatch succeeds -> 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const r = pm.response.json();",
+                  "    pm.expect(r.dispatched).to.be.true;",
+                  "    pm.expect(r.shipment_status).to.eql('Dispatched');",
+                  "    pm.expect(r.order_status).to.eql('Shipped');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/dispatch"
+          }
+        },
+        {
+          "name": "PUT Deliver Shipment (Owner Buyer -> 200)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'erik.buyer@gmail.com', password: 'Buyer@123' }) }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Deliver succeeds -> 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().shipment.status).to.eql('Delivered');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/deliver"
+          }
+        },
+        {
+          "name": "GET Shipment History (Ledger -> 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('History returns 200 from Fabric Ledger', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const h = pm.response.json();",
+                  "    pm.expect(h.source).to.eql('Ledger');",
+                  "    pm.expect(h.ledger_available).to.be.true;",
+                  "    pm.expect(h.ledger_history.length).to.be.at.least(2);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/history"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -19,6 +19,8 @@ namespace ExportDocTrackerPlatform.DAL
             services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
             services.AddScoped<IUserRepository, UserRepository>();
+            services.AddScoped<IBuyerRepository, BuyerRepository>();
+            services.AddScoped<IExportOrderRepository, ExportOrderRepository>();
 
             return services;
         }
