@@ -16,6 +16,7 @@ namespace ExportDocTrackerPlatform.BLL
             services.AddScoped<ICurrentUserService, CurrentUserService>();
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IUserService, UserService>();
+            services.AddScoped<IShipmentService, ShipmentService>();
 
             return services;
         }

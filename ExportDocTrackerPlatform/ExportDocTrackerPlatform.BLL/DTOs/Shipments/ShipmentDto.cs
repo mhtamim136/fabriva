@@ -1,0 +1,19 @@
+﻿using ExportDocTrackerPlatform.DAL.Model;
+
+namespace ExportDocTrackerPlatform.BLL.DTOs.Shipments
+{
+    public class ShipmentDto
+    {
+        public Guid id { get; set; }
+        public string shipment_number { get; set; } = string.Empty;
+        public Guid export_order_id { get; set; }
+        public string order_number { get; set; } = string.Empty;
+        public string? bl_number { get; set; }
+        public string? vessel { get; set; }
+        public string? port_of_loading { get; set; }
+        public string? port_of_discharge { get; set; }
+        public DateTime? etd { get; set; }
+        public ShipmentStatus status { get; set; }
+        public List<ShipmentDocumentDto> checklist { get; set; } = new();
+    }
+}

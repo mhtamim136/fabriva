@@ -1,4 +1,14 @@
 export type UserRole = 'Exporter' | 'Buyer' | 'Bank' | 'Admin';
+export type OrderStatus = 'Pending' | 'InProduction' | 'Shipped' | 'Delivered';
+export type ShipmentStatus = 'Created' | 'Dispatched' | 'Delivered';
+export type DocumentType =
+  | 'LC'
+  | 'CommercialInvoice'
+  | 'PackingList'
+  | 'BillOfLading'
+  | 'CertificateOfOrigin';
+export type AttestStatus = 'Pending' | 'Attested' | 'Rejected';
+export type ChecklistStatus = 'Pending' | 'Uploaded' | 'Attested';
 
 export interface UserProfileDto {
   id: string;
@@ -14,4 +24,71 @@ export interface UserDto {
   email: string;
   role: UserRole;
   UserProfile: UserProfileDto | null;
+}
+
+export interface ShipmentDocumentDto {
+  id: string;
+  shipment_id: string;
+  document_type: DocumentType;
+  status: ChecklistStatus;
+  document_id: string | null;
+}
+
+export interface ShipmentDto {
+  id: string;
+  shipment_number: string;
+  export_order_id: string;
+  order_number: string;
+  bl_number: string | null;
+  vessel: string | null;
+  port_of_loading: string | null;
+  port_of_discharge: string | null;
+  etd: string | null;
+  status: ShipmentStatus;
+  checklist: ShipmentDocumentDto[];
+}
+
+export interface MissingDocumentDto {
+  document_type: DocumentType;
+  checklist_status: ChecklistStatus;
+  attest_status: AttestStatus | null;
+}
+
+export interface DispatchResultDto {
+  shipment_id: string;
+  shipment_number: string;
+  dispatched: boolean;
+  shipment_status: ShipmentStatus;
+  order_status: OrderStatus;
+  ledger_tx_id: string | null;
+  message: string;
+  missing_documents: MissingDocumentDto[];
+}
+
+export interface ShipmentHistoryEventDto {
+  event_type: string;
+  timestamp: string;
+  details: string;
+  tx_id: string | null;
+}
+
+export interface FabricHistoryEntry {
+  txId: string;
+  timestamp: string;
+  isDelete: boolean;
+  value?: {
+    docType?: string;
+    shipmentId?: string;
+    status?: string;
+    updatedAt?: string;
+  };
+}
+
+export interface ShipmentHistoryDto {
+  shipment_id: string;
+  shipment_number: string;
+  source: string;
+  ledger_available: boolean;
+  ledger_history: FabricHistoryEntry[] | null;
+  fallback_events: ShipmentHistoryEventDto[];
 }

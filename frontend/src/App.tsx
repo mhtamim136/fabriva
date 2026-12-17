@@ -7,6 +7,7 @@ import { ToastProvider } from './components/ToastProvider';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { ShipmentsPage } from './pages/ShipmentsPage';
 import { UsersAdminPage } from './pages/UsersAdminPage';
 
 const queryClient = new QueryClient({
@@ -30,6 +31,7 @@ export function App() {
               <Route element={<ProtectedRoute />}>
                 <Route element={<AppShell />}>
                   <Route path="/dashboard" element={<DashboardPage />} />
+                  <Route path="/shipments" element={<ShipmentsPage />} />
                   <Route path="/profile" element={<ProfilePage />} />
 
                   <Route element={<RoleRoute allowedRoles={['Admin']} />}>

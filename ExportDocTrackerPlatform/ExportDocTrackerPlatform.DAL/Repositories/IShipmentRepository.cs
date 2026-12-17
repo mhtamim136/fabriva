@@ -1,0 +1,19 @@
+using ExportDocTrackerPlatform.DAL.Model;
+
+namespace ExportDocTrackerPlatform.DAL.Repositories
+{
+    public interface IShipmentRepository
+    {
+        Task<List<Shipment>> GetShipmentsWithOrderAndChecklistAsync(Guid? buyerIdFilter = null);
+        Task<Shipment?> GetByIdWithDetailsAsync(
+            Guid id,
+            bool includeActiveDocs = false,
+            bool includeAllDocsWithVerifications = false,
+            bool asNoTracking = true);
+        Task<bool> ExistsByShipmentNumberAsync(string shipmentNumber);
+        Task<bool> ExistsByBlNumberAsync(string blNumber, Guid? excludeShipmentId = null);
+        Task<bool> HasUndeliveredSiblingsAsync(Guid exportOrderId, Guid excludeShipmentId);
+        Task AddAsync(Shipment shipment);
+        Task SaveChangesAsync();
+    }
+}
