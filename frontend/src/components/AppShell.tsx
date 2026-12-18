@@ -57,7 +57,7 @@ export function AppShell() {
   const visibleItems = NAV_ITEMS.filter(
     (item) => !item.roles || (user && item.roles.includes(user.role)),
   );
- const mobileBottomItems = visibleItems
+  const mobileBottomItems = visibleItems
     .filter((item) =>
       ['/dashboard', '/orders', '/shipments', '/verify', '/profile'].includes(item.to),
     )

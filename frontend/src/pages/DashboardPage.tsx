@@ -56,6 +56,11 @@ export function DashboardPage() {
     (sum, s) => sum + s.checklist.filter((c) => c.status === 'Attested').length,
     0,
   );
+  const uploadedSlots = shipments.reduce(
+    (sum, s) => sum + s.checklist.filter((c) => c.status === 'Uploaded').length,
+    0,
+  );
+  const pendingSlots = Math.max(0, totalSlots - approvedSlots - uploadedSlots);
   const readinessPct = totalSlots > 0 ? Math.round((approvedSlots / totalSlots) * 100) : 0;
 
   const readyToDispatch = shipments.filter(
@@ -269,45 +274,106 @@ export function DashboardPage() {
         })}
       </div>
 
-      <Card>
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-[#2563EB]" />
-            <h2 className="text-sm font-semibold text-slate-900">{queueTitle}</h2>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="lg:col-span-2">
+          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-[#2563EB]" />
+              <h2 className="text-sm font-semibold text-slate-900">{queueTitle}</h2>
+            </div>
+            <span className="text-xs text-slate-500 tabular-nums">{actionQueue.length} item(s)</span>
           </div>
-          <span className="text-xs text-slate-500 tabular-nums">{actionQueue.length} item(s)</span>
-        </div>
-        {shipmentsQuery.isLoading ? (
-          <div className="p-6 text-sm text-slate-500">Loading shipments...</div>
-        ) : actionQueue.length === 0 ? (
-          <div className="p-6 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
-            <span>No pending items in your queue right now.</span>
-            <Link to="/shipments">
-              <Button size="sm" variant="outline">Browse All Shipments</Button>
-            </Link>
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-200">
-            {actionQueue.map((s) => (
-              <div key={s.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50/80">
-                <div className="min-w-[200px]">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-sm font-semibold text-slate-900">{s.shipment_number}</span>
-                    <StatusBadge value={s.status} />
-                    <span className="font-mono text-xs text-slate-500">{s.order_number}</span>
+
+          {shipmentsQuery.isLoading ? (
+            <div className="p-6 text-sm text-slate-500">Loading shipments...</div>
+          ) : actionQueue.length === 0 ? (
+            <div className="p-6 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
+              <span>No pending items in your queue right now.</span>
+              <Link to="/shipments">
+                <Button size="sm" variant="outline">Browse All Shipments</Button>
+              </Link>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {actionQueue.map((s) => (
+                <div
+                  key={s.id}
+                  className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50/80"
+                >
+                  <div className="min-w-[200px]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-sm font-semibold text-slate-900">
+                        {s.shipment_number}
+                      </span>
+                      <StatusBadge value={s.status} />
+                      <span className="font-mono text-xs text-slate-500">{s.order_number}</span>
+                    </div>
+                    <div className="mt-1 text-xs text-slate-500">
+                      {s.port_of_loading || 'Origin Port'} → {s.port_of_discharge || 'Destination Port'} · ETD{' '}
+                      {formatDate(s.etd)}
+                    </div>
                   </div>
-                  <div className="mt-1 text-xs text-slate-500">
-                    {s.port_of_loading || 'Origin Port'} → {s.port_of_discharge || 'Destination Port'} · ETD {formatDate(s.etd)}
+
+                  <div className="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end">
+                    <div className="w-36 sm:w-40">
+                      <ComplianceBar checklist={s.checklist} />
+                    </div>
+                    <Link to={`/shipments/${s.id}`}>
+                      <Button size="sm" variant="outline">
+                        Open
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Button>
+                    </Link>
                   </div>
                 </div>
-                <div className="w-36 sm:w-40">
-                  <ComplianceBar checklist={s.checklist} />
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card className="p-5 flex flex-col justify-between gap-5">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Document Status Summary</h2>
+            <p className="text-xs text-slate-500 mt-1">Across all active shipment slots</p>
+
+            <div className="mt-5 space-y-3.5 text-xs">
+              {[
+                { label: 'Approved & Cleared', count: approvedSlots, color: 'bg-emerald-500' },
+                { label: 'Uploaded (Awaiting Approval)', count: uploadedSlots, color: 'bg-amber-400' },
+                { label: 'Waiting for Upload', count: pendingSlots, color: 'bg-slate-300' },
+              ].map((row) => {
+                const pct = totalSlots > 0 ? Math.round((row.count / totalSlots) * 100) : 0;
+                return (
+                  <div key={row.label}>
+                    <div className="flex justify-between mb-1">
+                      <span className="text-slate-600 font-medium">{row.label}</span>
+                      <span className="font-mono text-slate-900 tabular-nums">
+                        {row.count} ({pct}%)
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <div className={`h-full rounded-full ${row.color}`} style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        )}
-      </Card>
+
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-600 space-y-1">
+            <div className="font-semibold text-slate-900">Your Role Responsibilities</div>
+            <p className="leading-relaxed">
+              {user?.role === 'Exporter'
+                ? 'Manage buyers and export orders, upload all 5 shipping PDFs, and dispatch shipments once every document is approved.'
+                : user?.role === 'Bank'
+                  ? 'Review uploaded Letter of Credit files, approve or reject them, and verify PDF authenticity.'
+                  : user?.role === 'Admin'
+                    ? 'Review and approve Commercial Invoice, Packing List, Bill of Lading, and Certificate of Origin files, and manage team accounts.'
+                    : 'Verify received PDFs against original records and confirm delivery when cargo arrives.'}
+            </p>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }
