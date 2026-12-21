@@ -54,11 +54,11 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 
 | Path | Description |
 | :--- | :--- |
-| `ExportDocTrackerPlatform/` | Strict 3-Tier `.NET 10` Web API solution (`API`, `BLL`, `DAL`), `30` endpoints, `8` models, `InitialCreate` migration |
+| `ExportDocTrackerPlatform/` | Strict 3-Tier `.NET 10` Web API solution (`API`, `BLL`, `DAL`), `31` endpoints, `8` models, `InitialCreate` migration |
 | `frontend/` | React + TypeScript + Vite + Tailwind CSS v4 web application (`http://localhost:5173`) |
 | `fabric-network/` | Hyperledger Fabric `test-network` (`exportchannel`) & TypeScript chaincode (`chaincode/export-docs`) |
 | `fabric-gateway/` | Node.js Express Gateway (`http://127.0.0.1:5101`) using `Org1MSP` (write) & `Org2MSP` (verify/read) |
-| `postman/` | Runnable Postman collection (`42` items / `53` Newman HTTP calls) & sample test PDFs |
+| `postman/` | Runnable Postman collection (`43` items / `55` Newman HTTP calls) & sample test PDFs |
 | `docs/` | Project report & API documentation ([Notion](https://app.notion.com/p/FABRIVA-Project-Report-API-Documentation-1ce27674c90d83238132818d93e950f8?source=copy_link) • [PDF](docs/FABRIVA__Project_Report__API_Documentation.pdf)) |
 
 ---

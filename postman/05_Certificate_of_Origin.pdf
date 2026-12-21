@@ -21,7 +21,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents 8 0 R >>
 endobj
 8 0 obj
-<< /Length 5988 >>
+<< /Length 5990 >>
 stream
 0.88 0.88 0.88 rg
 BT /F2 62 Tf 0.848 0.5299 -0.5299 0.848 95 300 Tm (SPECIMEN) Tj ET
@@ -75,7 +75,7 @@ BT /F1 8.4 Tf 303 661 Td (Vessel Bangladesh Express 651E) Tj ET
 0 0 0 rg
 BT /F1 8.4 Tf 303 648.5 Td (From Chattogram to Gothenburg, Sweden) Tj ET
 0 0 0 rg
-BT /F1 8.4 Tf 303 636.0 Td (B/L BL-DAC-884120, 18.12.2026) Tj ET
+BT /F1 8.4 Tf 303 636.0 Td (B/L MSCU-DAC-884120, 18.12.2026) Tj ET
 0.25 0.25 0.25 RG
 0.6 w 36 580 262 42 re S
 0.32 0.32 0.32 rg
@@ -220,5 +220,5 @@ xref
 trailer
 << /Size 9 /Root 1 0 R >>
 startxref
-6597
+6599
 %%EOF

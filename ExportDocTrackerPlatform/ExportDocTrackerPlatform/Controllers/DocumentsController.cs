@@ -78,6 +78,21 @@ namespace ExportDocTrackerPlatform.Controllers
             return Ok(result.Data);
         }
 
+        [HttpGet("/api/documents/{id}/file")]
+        [SessionAuthorizer]
+        public async Task<IActionResult> GetFile(Guid id)
+        {
+            var result = await _documentService.GetFileAsync(id);
+            if (!result.IsSuccess)
+            {
+                return StatusCode(result.StatusCode, new { message = result.Message });
+            }
+
+            var safeName = Path.GetFileName(result.Data!.FileName).Replace("\"", "");
+            Response.Headers.ContentDisposition = $"inline; filename=\"{safeName}\"";
+            return File(result.Data.Content, "application/pdf");
+        }
+
         [HttpPost("/api/documents/{id}/attest")]
         [SessionAuthorizer(UserRole.Bank, UserRole.Admin)]
         public async Task<IActionResult> Attest(Guid id, [FromBody] AttestDocumentDto dto)

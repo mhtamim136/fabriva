@@ -199,18 +199,51 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
         public async Task<ServiceResult<DocumentDto>> GetByIdAsync(Guid documentId)
         {
+            var authResult = await GetAuthorizedDocumentAsync(documentId);
+            if (!authResult.IsSuccess)
+            {
+                return ServiceResult<DocumentDto>.Fail(authResult.StatusCode, authResult.Message!);
+            }
+
+            return ServiceResult<DocumentDto>.Success(_mapper.Map<DocumentDto>(authResult.Data!));
+        }
+
+        public async Task<ServiceResult<DocumentFileDto>> GetFileAsync(Guid documentId)
+        {
+            var authResult = await GetAuthorizedDocumentAsync(documentId);
+            if (!authResult.IsSuccess)
+            {
+                return ServiceResult<DocumentFileDto>.Fail(authResult.StatusCode, authResult.Message!);
+            }
+
+            var document = authResult.Data!;
+            var stream = _documentStorageService.OpenRead(document.file_path);
+            if (stream == null)
+            {
+                return ServiceResult<DocumentFileDto>.Fail(ServiceStatusCodes.NotFound, "Document file not found.");
+            }
+
+            return ServiceResult<DocumentFileDto>.Success(new DocumentFileDto
+            {
+                Content = stream,
+                FileName = document.file_name
+            });
+        }
+
+        private async Task<ServiceResult<Document>> GetAuthorizedDocumentAsync(Guid documentId)
+        {
             var document = await _documentRepository.GetByIdWithShipmentOrderAsync(documentId, asNoTracking: true);
             if (document == null)
             {
-                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.NotFound, "Document not found.");
+                return ServiceResult<Document>.Fail(ServiceStatusCodes.NotFound, "Document not found.");
             }
 
             if (!await _buyerAccessService.CanCurrentUserAccessBuyerAsync(document.Shipment!.ExportOrder!.buyer_id))
             {
-                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only view your own documents.");
+                return ServiceResult<Document>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only view your own documents.");
             }
 
-            return ServiceResult<DocumentDto>.Success(_mapper.Map<DocumentDto>(document));
+            return ServiceResult<Document>.Success(document);
         }
 
         public async Task<ServiceResult<DocumentDto>> AttestAsync(Guid documentId, AttestDocumentDto dto)

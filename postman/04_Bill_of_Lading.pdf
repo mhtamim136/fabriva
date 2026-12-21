@@ -21,7 +21,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents 8 0 R >>
 endobj
 8 0 obj
-<< /Length 7635 >>
+<< /Length 7637 >>
 stream
 0.88 0.88 0.88 rg
 BT /F2 62 Tf 0.848 0.5299 -0.5299 0.848 95 300 Tm (SPECIMEN) Tj ET
@@ -49,7 +49,7 @@ BT /F1 9 Tf 41 716.0 Td (Bangladesh) Tj ET
 0.32 0.32 0.32 rg
 BT /F2 6.3 Tf 321 754 Td (OCEAN CARRIER \(SAMPLE\)) Tj ET
 0 0 0 rg
-BT /F2 8.4 Tf 321 741 Td (B/L No.  BL-DAC-884120) Tj ET
+BT /F2 8.4 Tf 321 741 Td (B/L No.  MSCU-DAC-884120) Tj ET
 0 0 0 rg
 BT /F1 8.4 Tf 321 728.5 Td (Booking No. BKG-2026-884120) Tj ET
 0 0 0 rg
@@ -276,5 +276,5 @@ xref
 trailer
 << /Size 9 /Root 1 0 R >>
 startxref
-8244
+8246
 %%EOF

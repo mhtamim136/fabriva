@@ -27,6 +27,22 @@ namespace ExportDocTrackerPlatform.Services
             return relativePath;
         }
 
+        public Stream? OpenRead(string relativePath)
+        {
+            if (string.IsNullOrWhiteSpace(relativePath))
+            {
+                return null;
+            }
+
+            var fullPath = Path.Combine(_env.ContentRootPath, relativePath.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(fullPath))
+            {
+                return null;
+            }
+
+            return new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
+
         public void DeleteIfExists(string relativePath)
         {
             if (string.IsNullOrWhiteSpace(relativePath))

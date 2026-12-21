@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import {
   Anchor,
   Award,
+  Eye,
   FileCheck2,
   FileUp,
   Landmark,
@@ -12,6 +13,7 @@ import {
   Upload,
   XCircle,
 } from 'lucide-react';
+import { documentsApi } from '../api/endpoints';
 import { formatDateTime } from '../lib/utils';
 import type { ChecklistStatus, DocumentDto, DocumentType } from '../types/api';
 import { DOCUMENT_LABELS } from '../types/api';
@@ -148,6 +150,19 @@ export function DocumentSlotCard({
         )}
 
         <div className="flex flex-wrap items-center gap-2 ml-auto">
+          {activeDoc && (
+            <a
+              href={documentsApi.fileUrl(activeDoc.id)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Button size="sm" variant="outline">
+                <Eye className="h-3.5 w-3.5" />
+                View
+              </Button>
+            </a>
+          )}
+
           {canRetryLedger && (
             <Button size="sm" variant="outline" disabled={busyAction} onClick={onRetryLedger}>
               <RefreshCw className="h-3.5 w-3.5" />

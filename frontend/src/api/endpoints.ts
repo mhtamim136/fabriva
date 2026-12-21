@@ -162,6 +162,7 @@ export const documentsApi = {
   getByShipment: (shipmentId: string) =>
     apiRequest<DocumentDto[]>(`/api/shipments/${shipmentId}/documents`),
   getById: (id: string) => apiRequest<DocumentDto>(`/api/documents/${id}`),
+  fileUrl: (id: string) => `/api/documents/${id}/file`,
   upload: (shipmentId: string, documentType: DocumentType, file: File) => {
     const form = new FormData();
     form.append('document_type', documentType);
