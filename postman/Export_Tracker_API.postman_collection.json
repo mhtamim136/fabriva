@@ -620,7 +620,7 @@
               "mode": "formdata",
               "formdata": [
                 { "key": "document_type", "value": "LC", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/sample-lc.pdf" }
+                { "key": "file", "type": "file", "src": "postman/01_LC_Letter_of_Credit.pdf" }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -661,7 +661,7 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "file", "type": "file", "src": "postman/sample-lc.pdf" }
+                { "key": "file", "type": "file", "src": "postman/01_LC_Letter_of_Credit.pdf" }
               ]
             },
             "url": "{{base_url}}/api/documents/{{doc_lc_id}}/verify"
@@ -701,7 +701,7 @@
               "mode": "formdata",
               "formdata": [
                 { "key": "document_type", "value": "CommercialInvoice", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/sample-doc.pdf" }
+                { "key": "file", "type": "file", "src": "postman/02_Commercial_Invoice.pdf" }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -727,7 +727,7 @@
               "mode": "formdata",
               "formdata": [
                 { "key": "document_type", "value": "PackingList", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/sample-doc.pdf" }
+                { "key": "file", "type": "file", "src": "postman/03_Packing_List.pdf" }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -753,7 +753,7 @@
               "mode": "formdata",
               "formdata": [
                 { "key": "document_type", "value": "BillOfLading", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/sample-doc.pdf" }
+                { "key": "file", "type": "file", "src": "postman/04_Bill_of_Lading.pdf" }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -779,7 +779,7 @@
               "mode": "formdata",
               "formdata": [
                 { "key": "document_type", "value": "CertificateOfOrigin", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/sample-doc.pdf" }
+                { "key": "file", "type": "file", "src": "postman/05_Certificate_of_Origin.pdf" }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -989,19 +989,19 @@
             "method": "POST",
             "body": {
               "mode": "formdata",
-              "formdata": [{ "key": "file", "type": "file", "src": "postman/sample-lc.pdf" }]
+              "formdata": [{ "key": "file", "type": "file", "src": "postman/01_LC_Letter_of_Credit.pdf" }]
             },
             "url": "{{base_url}}/api/documents/{{doc_lc_id}}/verify"
           }
         },
         {
-          "name": "POST Verify Tampered LC -> Tampered",
+          "name": "POST Verify Tampered CommercialInvoice -> Tampered",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Verify tampered LC -> Tampered', () => {",
+                  "pm.test('Verify tampered CommercialInvoice -> Tampered', () => {",
                   "    pm.response.to.have.status(200);",
                   "    pm.expect(pm.response.json().status).to.eql('Tampered');",
                   "});"
@@ -1014,9 +1014,9 @@
             "method": "POST",
             "body": {
               "mode": "formdata",
-              "formdata": [{ "key": "file", "type": "file", "src": "postman/sample-tampered.pdf" }]
+              "formdata": [{ "key": "file", "type": "file", "src": "postman/06_Commercial_Invoice_TAMPERED.pdf" }]
             },
-            "url": "{{base_url}}/api/documents/{{doc_lc_id}}/verify"
+            "url": "{{base_url}}/api/documents/{{doc_inv_id}}/verify"
           }
         },
         {
