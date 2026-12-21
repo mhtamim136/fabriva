@@ -59,7 +59,7 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 | `fabric-network/` | Hyperledger Fabric `test-network` (`exportchannel`) & TypeScript chaincode (`chaincode/export-docs`) |
 | `fabric-gateway/` | Node.js Express Gateway (`http://127.0.0.1:5101`) using `Org1MSP` (write) & `Org2MSP` (verify/read) |
 | `postman/` | Runnable Postman collection (`42` items / `53` Newman HTTP calls) & sample test PDFs |
-| `docs/` | Detailed API & architecture documentation ([`Notion_API_Documentation.md`](docs/Notion_API_Documentation.md)) |
+| `docs/` | Project report & API documentation ([Notion](https://app.notion.com/p/FABRIVA-Project-Report-API-Documentation-1ce27674c90d83238132818d93e950f8?source=copy_link) • [PDF](docs/FABRIVA__Project_Report__API_Documentation.pdf)) |
 
 ---
 
@@ -111,9 +111,10 @@ npm run dev
 
 ---
 
-## API Testing & Demo Accounts
+## Documentation & API Testing
 
-Import [`postman/Export_Tracker_API.postman_collection.json`](postman/Export_Tracker_API.postman_collection.json) into Postman Desktop or run via Newman:
+* **Project Report & API Documentation:** [Open in Notion](https://app.notion.com/p/FABRIVA-Project-Report-API-Documentation-1ce27674c90d83238132818d93e950f8?source=copy_link) • [Download PDF](docs/FABRIVA__Project_Report__API_Documentation.pdf)
+* **Postman Collection:** Import [`postman/Export_Tracker_API.postman_collection.json`](postman/Export_Tracker_API.postman_collection.json) into Postman Desktop or run via Newman:
 
 ```powershell
 npx newman run postman/Export_Tracker_API.postman_collection.json
