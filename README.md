@@ -20,17 +20,17 @@
 
 **FABRIVA** is a full-stack export compliance and shipment verification platform built for fabric and apparel exporters, issuing banks, port authorities, and international buyers.
 
-Every shipment automatically initializes a mandatory **5-document compliance checklist**. A shipment stays dispatch-locked until all five PDFs are uploaded, hashed with SHA-256, attested by the designated authority, and anchored on a permissioned Hyperledger Fabric ledger—giving buyers instant tamper detection (`Verified`, `NotAttested`, or `Tampered`) before confirming delivery.
+Every shipment automatically initializes a mandatory **5-document compliance checklist**. The assigned advising **Bank** anchors structured **LC** terms + PDF (RFC 8785 canonical JSON hash + SHA-256), verifies **Commercial Invoice** & **Packing List** against LC terms, and **Port Authority (`Admin`)** clears pre-loading (`3/3`) and final post-loading dispatch (`Bill of Lading` + `Certificate of Origin`). All transitions and role identities are enforced directly inside Hyperledger Fabric chaincode `v3.0`, giving buyers honest tamper verification (`VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, or `Superseded`).
 
 ---
 
 ## Key Capabilities
 
-* **Two-Stage Loading & B/L Release Gate:** Enforces **Approve Loading** (`4` pre-loading documents attested) before vessel loading, and blocks final **Dispatch** until the post-loading `Bill of Lading` is attested (`400 Bad Request` with missing documents otherwise).
-* **Dual-Authority Attestation & Assigned Banks:** Designated advising **Bank** attests the assigned `Letter of Credit (LC)` (blocking unassigned banks with `403` and tracking manual SWIFT advisory boundaries); **Port Authority (`Admin`)** attests `Commercial Invoice`, `Packing List`, `Bill of Lading`, and `Certificate of Origin`.
-* **PDF Content Cross-Check & Tamper Detection:** Computes SHA-256 fingerprints on `%PDF-` uploads (up to 10 MB), cross-checks order numbers, amounts, vessel, and B/L numbers inside PDF text (flagging image/scanned PDFs for manual review), and verifies authenticity on demand (`Verified` / `NotAttested` / `Tampered`).
-* **Role-Attributed Fabric Ledger (`v2.0`):** Chaincode verifies both peer MSP and custom X.509 `fabriva.role` certificate attributes (`Org1MSP`: `exporter`/`admin`; `Org2MSP`: `bank`/`buyer`) with SQL `LedgerOutbox` auto-retry when the gateway is offline.
-* **Pluggable Storage & Container Deployment:** Supports `Local` disk or `S3`-compatible object storage (`RustFS` / S3 via `Storage:Provider`), session-based role isolation, and `/api/health` monitoring.
+* **Two-Stage Loading & UCP 600 Release Gate:** **Approve Loading** requires the `3` pre-loading documents (`LC`, `Commercial Invoice`, `Packing List`); final **Dispatch** requires `Bill of Lading` + `Certificate of Origin` (all enforced in chaincode `v3.0`).
+* **Bank-Anchored Structured LC & Role Split:** Assigned advising **Bank** anchors structured LC terms (`data_hash` via RFC 8785 canonical JSON) + PDF (`POST /api/shipments/{id}/lc`) and verifies `Commercial Invoice` / `Packing List`; **Port Authority (`Admin`)** verifies `Bill of Lading` & `Certificate of Origin` (Carrier/Chamber direct issuance planned for Phase 2).
+* **Pre-Check vs Attestation & Waiver Flow:** Content mismatches (exact regex boundaries + partial shipment `shipment_amount`) never block presentation with `400`—they log `precheck_status = Failed` + discrepancy into `/api/documents/review-queue` for **Buyer waiver** (`POST /api/documents/{id}/waive`) or rejection with mandatory `reason`. `SystemDataMatched` never opens a gate automatically.
+* **Honest Verification & Transactional Ordered Outbox:** `Verify` distinguishes `VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, and `Superseded`. SQL mutations + ordered `LedgerOutbox` events (`sequence_number` + `aggregate_id`) commit in a single transaction, including `RevokeDocument`, `SupersedeDocument`, and `ResetShipmentLoadingApproval`.
+* **Hardened Security & Custodial Gateway Transparency:** Admin-only bank & buyer-user linking, strict `Exporter`/`Bank`/`Buyer` ownership isolation, state-locking after attestation (`409`), built-in login rate limiting (`429`), and `X-Gateway-Key` timing-safe auth on `fabric-gateway`. Note: the single-host Node.js gateway holds all 4 demo keys as a **custodial gateway**—production multi-org deployments should run separate peer/gateway/HSM instances per organization.
 
 ---
 
@@ -54,12 +54,12 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 
 | Path | Description |
 | :--- | :--- |
-| `ExportDocTrackerPlatform/` | Strict 3-Tier `.NET 10` Web API solution (`API`, `BLL`, `DAL`), `37` endpoints, `10` entities, `4` EF Core migrations |
+| `ExportDocTrackerPlatform/` | Strict 3-Tier `.NET 10` Web API solution (`API`, `BLL`, `DAL`), `40` API endpoints (`+ /health`), `10` entities, `7` EF Core migrations |
 | `frontend/` | React + TypeScript + Vite + Tailwind CSS v4 web application (`http://localhost:5173`) |
-| `fabric-network/` | Hyperledger Fabric `test-network` (`exportchannel`) & TypeScript chaincode `v2.0` (`chaincode/export-docs`) + role cert script |
-| `fabric-gateway/` | Node.js Express Gateway (`http://127.0.0.1:5101`) using role-attributed `Org1MSP` (`exporter`/`admin`) & `Org2MSP` (`bank`/`buyer`) identities |
-| `postman/` | Runnable Postman collection (`47` items across `8` folders / `60` Newman HTTP calls) & sample test PDFs |
-| `docker-compose.deploy.yml` | Self-hosted container stack (`frontend` Nginx + `api` + `s3` RustFS object storage, zero paid services) |
+| `fabric-network/` | Hyperledger Fabric `test-network` (`exportchannel`), TypeScript chaincode `v3.0` (`chaincode/export-docs`), and `scripts/issue-role-certs.ps1` |
+| `fabric-gateway/` | Authenticated custodial Node.js Express Gateway (`X-Gateway-Key`) using role-attributed `Org1MSP` (`exporter`/`admin`) & `Org2MSP` (`bank`/`buyer`) certs |
+| `postman/` | Runnable Postman collection with negative security & compliance tests |
+| `docker-compose.deploy.yml` | Self-hosted container stack (`frontend` Nginx + `api` + `s3` RustFS + optional `fabric` profile `fabric-gateway`) |
 | `docs/` | Project report & API documentation ([Notion](https://app.notion.com/p/FABRIVA-Project-Report-API-Documentation-1ce27674c90d83238132818d93e950f8?source=copy_link) • [PDF](docs/FABRIVA__Project_Report__API_Documentation.pdf)) |
 
 ---
@@ -78,19 +78,31 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 Double-click [`start-fabric-gateway.bat`](start-fabric-gateway.bat) from the repository root, or start manually:
 
 ```bash
-# Terminal 1 (Git Bash) — Hyperledger Fabric network & chaincode
+# Terminal 1 (Git Bash) — Hyperledger Fabric network & chaincode v3.0
 cd fabric-network/test-network
 ./network.sh up createChannel -c exportchannel
-./network.sh deployCC -c exportchannel -ccn export-docs -ccp ../chaincode/export-docs -ccl typescript
+./network.sh deployCC -c exportchannel -ccn export-docs -ccp ../chaincode/export-docs -ccl typescript -ccv 3.0 -ccs 1
 ```
 
 ```powershell
+# Issue role-attributed X.509 certificates (Exporter, PortAdmin, Bank, Buyer)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\fabric-network\scripts\issue-role-certs.ps1
+
 # Terminal 2 — Node.js Fabric Gateway (http://127.0.0.1:5101)
 cd fabric-gateway
 npm install
 npm run build
+$env:GATEWAY_API_KEY="your-local-shared-secret"
 node dist/index.js
 ```
+
+> Configure matching `Ledger:ApiKey` in `appsettings.Development.json` (gitignored) when running the API with gateway auth enabled. Note that `start-fabric-gateway.bat` runs `issue-role-certs.ps1` automatically on Windows if certs are missing.
+
+### Phase 2 Roadmap (Out of Scope for Current Course Release)
+
+* Direct **Carrier** API / MSP node issuance of electronic Bills of Lading (eBL) and **Chamber of Commerce** direct issuance of Certificates of Origin.
+* Dedicated **Fabric CA** server & separate per-organization peer/gateway/HSM deployments (replacing the current single-host custodial gateway).
+* Live **SWIFT / ISO 20022** bank messaging integration (replacing the current `ManualSwiftAdvisoryService` boundary).
 
 ### 2. Start Backend Web API (`http://localhost:5000`)
 

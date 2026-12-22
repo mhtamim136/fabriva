@@ -3,9 +3,16 @@ setlocal EnableExtensions EnableDelayedExpansion
 
 set "ROOT_DIR=%~dp0"
 if "%ROOT_DIR:~-1%"=="\" set "ROOT_DIR=%ROOT_DIR:~0,-1%"
-set "DOCKER_BIN=C:\Users\mhtamim136\AppData\Local\Programs\DockerDesktop\resources\bin"
-set "DOCKER_EXE=C:\Users\mhtamim136\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe"
-set "GIT_BASH=C:\Program Files\Git\bin\bash.exe"
+set "DOCKER_BIN=%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin"
+set "DOCKER_EXE=%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe"
+if not exist "%DOCKER_BIN%\docker.exe" (
+    for /f "delims=" %%d in ('where docker 2^>nul') do (
+        set "DOCKER_BIN=%%~dpd"
+        goto docker_bin_found
+    )
+)
+:docker_bin_found
+set "GIT_BASH=%ProgramFiles%\Git\bin\bash.exe"
 set "GATEWAY_DIR=%ROOT_DIR%\fabric-gateway"
 
 if exist "%DOCKER_BIN%\docker.exe" (
@@ -87,15 +94,17 @@ if not exist "%GIT_BASH%" (
 )
 set "FABRIC_NET_WIN=%ROOT_DIR%\fabric-network\test-network"
 set "FABRIC_NET_WIN=%FABRIC_NET_WIN:\=/%"
+set "DOCKER_BIN_UNIX=%DOCKER_BIN:\=/%"
+set "DOCKER_BIN_UNIX=/%DOCKER_BIN_UNIX::=%"
 echo Bringing up Fabric test-network and creating channel 'exportchannel'...
-"%GIT_BASH%" -lc "export PATH=\"/c/Users/mhtamim136/AppData/Local/Programs/DockerDesktop/resources/bin:$PATH\"; cd \"$FABRIC_NET_WIN\"; ./network.sh up createChannel -c exportchannel"
+"%GIT_BASH%" -lc "export PATH=\"%DOCKER_BIN_UNIX%:$PATH\"; cd \"$FABRIC_NET_WIN\"; ./network.sh up createChannel -c exportchannel"
 if errorlevel 1 (
     echo ERROR: Failed to start Fabric network / exportchannel.
     pause
     exit /b 1
 )
 echo Deploying TypeScript chaincode 'export-docs'...
-"%GIT_BASH%" -lc "export PATH=\"/c/Users/mhtamim136/AppData/Local/Programs/DockerDesktop/resources/bin:$PATH\"; cd \"$FABRIC_NET_WIN\"; ./network.sh deployCC -c exportchannel -ccn export-docs -ccp ../chaincode/export-docs -ccl typescript"
+"%GIT_BASH%" -lc "export PATH=\"%DOCKER_BIN_UNIX%:$PATH\"; cd \"$FABRIC_NET_WIN\"; ./network.sh deployCC -c exportchannel -ccn export-docs -ccp ../chaincode/export-docs -ccl typescript -ccv 3.0 -ccs 1"
 if errorlevel 1 (
     echo ERROR: Failed to deploy chaincode export-docs.
     pause

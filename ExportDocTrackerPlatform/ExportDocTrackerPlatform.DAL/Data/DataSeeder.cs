@@ -20,11 +20,16 @@ namespace ExportDocTrackerPlatform.DAL.Data
         public static readonly Guid NordicOrderId = Guid.Parse("2026e2f5-9a1b-4e83-b472-6c8d4a3e0201");
         public static readonly Guid NordicShipmentId = Guid.Parse("2026c3a8-6b4d-4f92-9581-4e7b2d9f0301");
 
-        public static async Task SeedAsync(IServiceProvider serviceProvider, bool allowDemoAccounts = false)
+        public static async Task SeedAsync(IServiceProvider serviceProvider, bool allowDemoAccounts = false, bool autoMigrate = false)
         {
             using var scope = serviceProvider.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
+
+            if (autoMigrate)
+            {
+                await context.Database.MigrateAsync();
+            }
 
             if (!allowDemoAccounts)
             {

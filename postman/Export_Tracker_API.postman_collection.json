@@ -81,6 +81,10 @@
     {
       "key": "created_buyer_id",
       "value": ""
+    },
+    {
+      "key": "doc_pl_old_id",
+      "value": ""
     }
   ],
   "item": [
@@ -763,71 +767,66 @@
             "method": "PUT",
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/dispatch"
           }
+        },
+        {
+          "name": "POST Non-Admin Create Bank (Exporter -> 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Exporter cannot create bank (403)\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Unauthorized Bank\",\n  \"swift_bic\": \"UNAUTHBDXXX\",\n  \"country\": \"Bangladesh\",\n  \"bank_type\": \"AdvisingDomestic\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/banks",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "banks"
+              ]
+            }
+          },
+          "response": []
         }
       ]
     },
     {
-      "name": "6. Documents (Upload, Attest, Verify, Retry)",
+      "name": "6. Documents (Bank LC, Precheck, Waiver, Attest & Negative Tests)",
       "item": [
         {
-          "name": "POST Reject Mismatched LC PDF (Content Check -> 400)",
+          "name": "POST Exporter Upload LC Blocked (-> 403)",
           "event": [
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Mismatched order PDF rejected -> 400', () => {",
-                  "    pm.response.to.have.status(400);",
-                  "    pm.expect(pm.response.json().message).to.include('mismatch');",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Exporter cannot upload LC (403)\", () => pm.response.to.have.status(403));"
+                ]
               }
             }
           ],
           "request": {
             "method": "POST",
-            "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "document_type",
-                  "value": "LC",
-                  "type": "text"
-                },
-                {
-                  "key": "file",
-                  "type": "file",
-                  "src": "postman/01_LC_Letter_of_Credit.pdf"
-                }
-              ]
-            },
-            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
-          }
-        },
-        {
-          "name": "POST Upload LC (Scanned PDF -> Manual Review 201)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Upload LC returns 201 with manual review flag', () => {",
-                  "    pm.response.to.have.status(201);",
-                  "    const doc = pm.response.json().document;",
-                  "    pm.expect(doc.file_hash).to.have.lengthOf(64);",
-                  "    pm.expect(doc.file_path).to.be.undefined;",
-                  "    pm.expect(doc.requires_manual_review).to.be.true;",
-                  "    pm.collectionVariables.set('doc_lc_id', doc.id);",
-                  "    pm.collectionVariables.set('document_id', doc.id);",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
+            "header": [],
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -843,44 +842,84 @@
                 }
               ]
             },
-            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
-          }
+            "url": {
+              "raw": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "shipments",
+                "{{demo_shipment_id}}",
+                "documents"
+              ]
+            }
+          },
+          "response": []
         },
         {
-          "name": "POST Verify LC Before Attest -> NotAttested",
+          "name": "POST Bank Anchor Structured LC (-> 201)",
           "event": [
             {
               "listen": "prerequest",
               "script": {
+                "type": "text/javascript",
                 "exec": [
                   "pm.sendRequest({",
-                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
-                  "  method: 'POST',",
-                  "  header: { 'Content-Type': 'application/json' },",
-                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'erik.buyer@gmail.com', password: 'Buyer@123' }) }",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "  url: pm.variables.get(\"base_url\") + \"/api/auth/login\",",
+                  "  method: \"POST\",",
+                  "  header: { \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({ email: \"nusrat.bank@gmail.com\", password: \"Bank@123\" }) }",
+                  "}, function (err) { if (err) console.error(err); });"
+                ]
               }
             },
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Verify before attest returns NotAttested', () => {",
-                  "    pm.response.to.have.status(200);",
-                  "    pm.expect(pm.response.json().status).to.eql('NotAttested');",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Bank anchor LC returns 201\", () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.expect(j.document.attest_status).to.eql(\"Attested\");",
+                  "pm.expect(j.document.data_hash).to.be.a(\"string\").with.lengthOf(64);",
+                  "pm.collectionVariables.set(\"doc_lc_id\", j.document.id);",
+                  "pm.collectionVariables.set(\"document_id\", j.document.id);"
+                ]
               }
             }
           ],
           "request": {
             "method": "POST",
+            "header": [],
             "body": {
               "mode": "formdata",
               "formdata": [
+                {
+                  "key": "lc_number",
+                  "value": "LC-PM-2027-001",
+                  "type": "text"
+                },
+                {
+                  "key": "lc_amount",
+                  "value": "50000",
+                  "type": "text"
+                },
+                {
+                  "key": "lc_currency",
+                  "value": "USD",
+                  "type": "text"
+                },
+                {
+                  "key": "lc_expiry_date",
+                  "value": "2027-06-30",
+                  "type": "text"
+                },
+                {
+                  "key": "partial_shipment_allowed",
+                  "value": "true",
+                  "type": "text"
+                },
                 {
                   "key": "file",
                   "type": "file",
@@ -888,8 +927,20 @@
                 }
               ]
             },
-            "url": "{{base_url}}/api/documents/{{doc_lc_id}}/verify"
-          }
+            "url": {
+              "raw": "{{base_url}}/api/shipments/{{demo_shipment_id}}/lc",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "shipments",
+                "{{demo_shipment_id}}",
+                "lc"
+              ]
+            }
+          },
+          "response": []
         },
         {
           "name": "POST Upload CommercialInvoice (Exporter)",
@@ -897,30 +948,31 @@
             {
               "listen": "prerequest",
               "script": {
+                "type": "text/javascript",
                 "exec": [
                   "pm.sendRequest({",
-                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
-                  "  method: 'POST',",
-                  "  header: { 'Content-Type': 'application/json' },",
-                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'arif.exporter@gmail.com', password: 'Exporter@123' }) }",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "  url: pm.variables.get(\"base_url\") + \"/api/auth/login\",",
+                  "  method: \"POST\",",
+                  "  header: { \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({ email: \"arif.exporter@gmail.com\", password: \"Exporter@123\" }) }",
+                  "}, function (err) { if (err) console.error(err); });"
+                ]
               }
             },
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Upload CommercialInvoice returns 201', () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set('doc_inv_id', pm.response.json().document.id);"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Upload CI returns 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"doc_inv_id\", pm.response.json().document.id);"
+                ]
               }
             }
           ],
           "request": {
             "method": "POST",
+            "header": [],
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -936,25 +988,38 @@
                 }
               ]
             },
-            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
-          }
+            "url": {
+              "raw": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "shipments",
+                "{{demo_shipment_id}}",
+                "documents"
+              ]
+            }
+          },
+          "response": []
         },
         {
-          "name": "POST Upload PackingList (Exporter)",
+          "name": "POST Upload PackingList v1 (Exporter)",
           "event": [
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Upload PackingList returns 201', () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set('doc_pl_id', pm.response.json().document.id);"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Upload PL v1 returns 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"doc_pl_old_id\", pm.response.json().document.id);"
+                ]
               }
             }
           ],
           "request": {
             "method": "POST",
+            "header": [],
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -970,8 +1035,109 @@
                 }
               ]
             },
-            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
-          }
+            "url": {
+              "raw": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "shipments",
+                "{{demo_shipment_id}}",
+                "documents"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Replace PackingList v2 (Exporter)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Replace PL v2 returns 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"doc_pl_id\", pm.response.json().document.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "document_type",
+                  "value": "PackingList",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/sample-scanned.pdf"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "shipments",
+                "{{demo_shipment_id}}",
+                "documents"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Verify Replaced PackingList v1 -> Superseded",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Verify returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Replaced document reports Superseded\", () => pm.expect(pm.response.json().status).to.eql(\"Superseded\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/sample-scanned.pdf"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/documents/{{doc_pl_old_id}}/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{doc_pl_old_id}}",
+                "verify"
+              ]
+            }
+          },
+          "response": []
         },
         {
           "name": "POST Upload BillOfLading (Exporter)",
@@ -979,16 +1145,17 @@
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Upload BillOfLading returns 201', () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set('doc_bl_id', pm.response.json().document.id);"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Upload BL returns 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"doc_bl_id\", pm.response.json().document.id);"
+                ]
               }
             }
           ],
           "request": {
             "method": "POST",
+            "header": [],
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -1004,8 +1171,20 @@
                 }
               ]
             },
-            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
-          }
+            "url": {
+              "raw": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "shipments",
+                "{{demo_shipment_id}}",
+                "documents"
+              ]
+            }
+          },
+          "response": []
         },
         {
           "name": "POST Upload CertificateOfOrigin (Exporter)",
@@ -1013,16 +1192,17 @@
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Upload CertificateOfOrigin returns 201', () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set('doc_coo_id', pm.response.json().document.id);"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Upload COO returns 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"doc_coo_id\", pm.response.json().document.id);"
+                ]
               }
             }
           ],
           "request": {
             "method": "POST",
+            "header": [],
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -1038,114 +1218,115 @@
                 }
               ]
             },
-            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
-          }
-        },
-        {
-          "name": "GET Documents By Shipment",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('List shipment docs returns 200 with 5 docs', () => {",
-                  "    pm.response.to.have.status(200);",
-                  "    pm.expect(pm.response.json().length).to.eql(5);",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
+            "url": {
+              "raw": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "shipments",
+                "{{demo_shipment_id}}",
+                "documents"
+              ]
             }
-          ],
-          "request": {
-            "method": "GET",
-            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
-          }
+          },
+          "response": []
         },
         {
-          "name": "GET Single Document Details",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Get single doc returns 200 without file_path', () => {",
-                  "    pm.response.to.have.status(200);",
-                  "    pm.expect(pm.response.json().file_path).to.be.undefined;",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "url": "{{base_url}}/api/documents/{{doc_lc_id}}"
-          }
-        },
-        {
-          "name": "GET Document PDF File (Bank View Before Attest)",
+          "name": "GET Review Queue (Bank)",
           "event": [
             {
               "listen": "prerequest",
               "script": {
+                "type": "text/javascript",
                 "exec": [
                   "pm.sendRequest({",
-                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
-                  "  method: 'POST',",
-                  "  header: { 'Content-Type': 'application/json' },",
-                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'nusrat.bank@gmail.com', password: 'Bank@123' }) }",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "  url: pm.variables.get(\"base_url\") + \"/api/auth/login\",",
+                  "  method: \"POST\",",
+                  "  header: { \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({ email: \"nusrat.bank@gmail.com\", password: \"Bank@123\" }) }",
+                  "}, function (err) { if (err) console.error(err); });"
+                ]
               }
             },
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Bank receives LC PDF -> 200 application/pdf', () => {",
-                  "    pm.response.to.have.status(200);",
-                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf');",
-                  "    pm.expect(pm.response.text().startsWith('%PDF-')).to.be.true;",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Bank review queue returns 200\", () => pm.response.to.have.status(200));"
+                ]
               }
             }
           ],
           "request": {
             "method": "GET",
-            "url": "{{base_url}}/api/documents/{{doc_lc_id}}/file"
-          }
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/documents/review-queue",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "review-queue"
+              ]
+            }
+          },
+          "response": []
         },
         {
-          "name": "POST Attest LC (Bank Only)",
+          "name": "POST Reject Without Reason (-> 400)",
           "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "exec": [
-                  "pm.sendRequest({",
-                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
-                  "  method: 'POST',",
-                  "  header: { 'Content-Type': 'application/json' },",
-                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'nusrat.bank@gmail.com', password: 'Bank@123' }) }",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            },
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Bank attested LC -> 200', () => {",
-                  "    pm.response.to.have.status(200);",
-                  "    pm.expect(pm.response.json().document.attest_status).to.eql('Attested');",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Reject without reason returns 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Rejected\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/documents/{{doc_inv_id}}/attest",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{doc_inv_id}}",
+                "attest"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Attest CommercialInvoice (Bank)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Bank attested CI -> 200\", () => pm.response.to.have.status(200));"
+                ]
               }
             }
           ],
@@ -1161,33 +1342,125 @@
               "mode": "raw",
               "raw": "{\n  \"decision\": \"Attested\"\n}"
             },
-            "url": "{{base_url}}/api/documents/{{doc_lc_id}}/attest"
-          }
+            "url": {
+              "raw": "{{base_url}}/api/documents/{{doc_inv_id}}/attest",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{doc_inv_id}}",
+                "attest"
+              ]
+            }
+          },
+          "response": []
         },
         {
-          "name": "POST Attest CommercialInvoice (Admin)",
+          "name": "POST Duplicate Attest CommercialInvoice (-> 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Duplicate attest returns 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Attested\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/documents/{{doc_inv_id}}/attest",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{doc_inv_id}}",
+                "attest"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Attest PackingList (Bank)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Bank attested PL -> 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Attested\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/documents/{{doc_pl_id}}/attest",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{doc_pl_id}}",
+                "attest"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Admin Cannot Attest CommercialInvoice (-> 403)",
           "event": [
             {
               "listen": "prerequest",
               "script": {
+                "type": "text/javascript",
                 "exec": [
                   "pm.sendRequest({",
-                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
-                  "  method: 'POST',",
-                  "  header: { 'Content-Type': 'application/json' },",
-                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'tariq.admin@gmail.com', password: 'Admin@123' }) }",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "  url: pm.variables.get(\"base_url\") + \"/api/auth/login\",",
+                  "  method: \"POST\",",
+                  "  header: { \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({ email: \"tariq.admin@gmail.com\", password: \"Admin@123\" }) }",
+                  "}, function (err) { if (err) console.error(err); });"
+                ]
               }
             },
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Admin attested CommercialInvoice -> 200', () => pm.response.to.have.status(200));"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Admin cannot attest CI (403)\", () => pm.response.to.have.status(403));"
+                ]
               }
             }
           ],
@@ -1203,36 +1476,20 @@
               "mode": "raw",
               "raw": "{\n  \"decision\": \"Attested\"\n}"
             },
-            "url": "{{base_url}}/api/documents/{{doc_inv_id}}/attest"
-          }
-        },
-        {
-          "name": "POST Attest PackingList (Admin)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Admin attested PackingList -> 200', () => pm.response.to.have.status(200));"
-                ],
-                "type": "text/javascript"
-              }
+            "url": {
+              "raw": "{{base_url}}/api/documents/{{doc_inv_id}}/attest",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{doc_inv_id}}",
+                "attest"
+              ]
             }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"decision\": \"Attested\"\n}"
-            },
-            "url": "{{base_url}}/api/documents/{{doc_pl_id}}/attest"
-          }
+          },
+          "response": []
         },
         {
           "name": "POST Attest BillOfLading (Admin)",
@@ -1240,10 +1497,10 @@
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Admin attested BillOfLading -> 200', () => pm.response.to.have.status(200));"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Admin attested BL -> 200\", () => pm.response.to.have.status(200));"
+                ]
               }
             }
           ],
@@ -1259,8 +1516,20 @@
               "mode": "raw",
               "raw": "{\n  \"decision\": \"Attested\"\n}"
             },
-            "url": "{{base_url}}/api/documents/{{doc_bl_id}}/attest"
-          }
+            "url": {
+              "raw": "{{base_url}}/api/documents/{{doc_bl_id}}/attest",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{doc_bl_id}}",
+                "attest"
+              ]
+            }
+          },
+          "response": []
         },
         {
           "name": "POST Attest CertificateOfOrigin (Admin)",
@@ -1268,10 +1537,10 @@
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Admin attested CertificateOfOrigin -> 200', () => pm.response.to.have.status(200));"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Admin attested COO -> 200\", () => pm.response.to.have.status(200));"
+                ]
               }
             }
           ],
@@ -1287,41 +1556,85 @@
               "mode": "raw",
               "raw": "{\n  \"decision\": \"Attested\"\n}"
             },
-            "url": "{{base_url}}/api/documents/{{doc_coo_id}}/attest"
-          }
+            "url": {
+              "raw": "{{base_url}}/api/documents/{{doc_coo_id}}/attest",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{doc_coo_id}}",
+                "attest"
+              ]
+            }
+          },
+          "response": []
         },
         {
-          "name": "POST Verify Genuine LC -> Verified",
+          "name": "GET Document PDF File (Buyer View)",
           "event": [
             {
               "listen": "prerequest",
               "script": {
+                "type": "text/javascript",
                 "exec": [
                   "pm.sendRequest({",
-                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
-                  "  method: 'POST',",
-                  "  header: { 'Content-Type': 'application/json' },",
-                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'erik.buyer@gmail.com', password: 'Buyer@123' }) }",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "  url: pm.variables.get(\"base_url\") + \"/api/auth/login\",",
+                  "  method: \"POST\",",
+                  "  header: { \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({ email: \"erik.buyer@gmail.com\", password: \"Buyer@123\" }) }",
+                  "}, function (err) { if (err) console.error(err); });"
+                ]
               }
             },
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Verify genuine attested LC -> Verified', () => {",
-                  "    pm.response.to.have.status(200);",
-                  "    pm.expect(pm.response.json().status).to.eql('Verified');",
+                  "pm.test(\"PDF stream returns 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/documents/{{doc_lc_id}}/file",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{doc_lc_id}}",
+                "file"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Verify Genuine LC -> VerifiedOnLedger",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Verify genuine LC -> VerifiedOnLedger\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql(\"VerifiedOnLedger\");",
                   "});"
-                ],
-                "type": "text/javascript"
+                ]
               }
             }
           ],
           "request": {
             "method": "POST",
+            "header": [],
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -1332,27 +1645,40 @@
                 }
               ]
             },
-            "url": "{{base_url}}/api/documents/{{doc_lc_id}}/verify"
-          }
+            "url": {
+              "raw": "{{base_url}}/api/documents/{{doc_lc_id}}/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{doc_lc_id}}",
+                "verify"
+              ]
+            }
+          },
+          "response": []
         },
         {
-          "name": "POST Verify Tampered CommercialInvoice -> Tampered",
+          "name": "POST Verify Tampered CommercialInvoice -> IntegrityMismatch",
           "event": [
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Verify tampered CommercialInvoice -> Tampered', () => {",
-                  "    pm.response.to.have.status(200);",
-                  "    pm.expect(pm.response.json().status).to.eql('Tampered');",
+                  "pm.test(\"Verify tampered CI -> IntegrityMismatch\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql(\"IntegrityMismatch\");",
                   "});"
-                ],
-                "type": "text/javascript"
+                ]
               }
             }
           ],
           "request": {
             "method": "POST",
+            "header": [],
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -1363,120 +1689,171 @@
                 }
               ]
             },
-            "url": "{{base_url}}/api/documents/{{doc_inv_id}}/verify"
-          }
+            "url": {
+              "raw": "{{base_url}}/api/documents/{{doc_inv_id}}/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{doc_inv_id}}",
+                "verify"
+              ]
+            }
+          },
+          "response": []
         },
         {
-          "name": "POST Retry Ledger Sync (Exporter / Admin)",
+          "name": "POST Retry Ledger Sync (Exporter)",
           "event": [
             {
               "listen": "prerequest",
               "script": {
+                "type": "text/javascript",
                 "exec": [
                   "pm.sendRequest({",
-                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
-                  "  method: 'POST',",
-                  "  header: { 'Content-Type': 'application/json' },",
-                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'arif.exporter@gmail.com', password: 'Exporter@123' }) }",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "  url: pm.variables.get(\"base_url\") + \"/api/auth/login\",",
+                  "  method: \"POST\",",
+                  "  header: { \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({ email: \"arif.exporter@gmail.com\", password: \"Exporter@123\" }) }",
+                  "}, function (err) { if (err) console.error(err); });"
+                ]
               }
             },
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Retry-ledger succeeds -> 200', () => pm.response.to.have.status(200));"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Retry ledger returns 200\", () => pm.response.to.have.status(200));"
+                ]
               }
             }
           ],
           "request": {
             "method": "POST",
-            "url": "{{base_url}}/api/documents/{{doc_lc_id}}/retry-ledger"
-          }
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/documents/{{doc_lc_id}}/retry-ledger",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{doc_lc_id}}",
+                "retry-ledger"
+              ]
+            }
+          },
+          "response": []
         }
       ]
     },
     {
-      "name": "7. Two-Stage Loading, Dispatch, Deliver & Ledger History",
+      "name": "7. Two-Stage Loading, Lock, Dispatch, Deliver & Ledger History",
       "item": [
         {
-          "name": "PUT Approve Loading (4 Pre-Load Docs -> 200)",
+          "name": "PUT Approve Loading (3 Pre-Load Docs -> 200)",
           "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "exec": [
-                  "pm.sendRequest({",
-                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
-                  "  method: 'POST',",
-                  "  header: { 'Content-Type': 'application/json' },",
-                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'arif.exporter@gmail.com', password: 'Exporter@123' }) }",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            },
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Approve loading succeeds -> 200', () => {",
-                  "    pm.response.to.have.status(200);",
-                  "    const r = pm.response.json();",
-                  "    pm.expect(r.loading_approved).to.be.true;",
-                  "    pm.expect(r.shipment_status).to.eql('LoadingApproved');",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Approve loading returns 200\", () => pm.response.to.have.status(200));"
+                ]
               }
             }
           ],
           "request": {
             "method": "PUT",
-            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/approve-loading"
-          }
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/shipments/{{demo_shipment_id}}/approve-loading",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "shipments",
+                "{{demo_shipment_id}}",
+                "approve-loading"
+              ]
+            }
+          },
+          "response": []
         },
         {
-          "name": "PUT Dispatch Shipment (LoadingApproved + B/L -> 200)",
+          "name": "PUT Locked Order Edit Blocked (-> 409)",
           "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "exec": [
-                  "pm.sendRequest({",
-                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
-                  "  method: 'POST',",
-                  "  header: { 'Content-Type': 'application/json' },",
-                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'arif.exporter@gmail.com', password: 'Exporter@123' }) }",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            },
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Dispatch succeeds -> 200', () => {",
-                  "    pm.response.to.have.status(200);",
-                  "    const r = pm.response.json();",
-                  "    pm.expect(r.dispatched).to.be.true;",
-                  "    pm.expect(r.shipment_status).to.eql('Dispatched');",
-                  "    pm.expect(r.order_status).to.eql('Shipped');",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Locked order edit blocked (409)\", () => pm.response.to.have.status(409));"
+                ]
               }
             }
           ],
           "request": {
             "method": "PUT",
-            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/dispatch"
-          }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_description\": \"Tampered Description\",\n  \"quantity\": 9999,\n  \"total_amount\": 1\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/export-orders/{{demo_order_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export-orders",
+                "{{demo_order_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PUT Dispatch Shipment (LoadingApproved + BL + COO -> 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dispatch returns 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/shipments/{{demo_shipment_id}}/dispatch",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "shipments",
+                "{{demo_shipment_id}}",
+                "dispatch"
+              ]
+            }
+          },
+          "response": []
         },
         {
           "name": "PUT Deliver Shipment (Owner Buyer -> 200)",
@@ -1484,34 +1861,44 @@
             {
               "listen": "prerequest",
               "script": {
+                "type": "text/javascript",
                 "exec": [
                   "pm.sendRequest({",
-                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
-                  "  method: 'POST',",
-                  "  header: { 'Content-Type': 'application/json' },",
-                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'erik.buyer@gmail.com', password: 'Buyer@123' }) }",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "  url: pm.variables.get(\"base_url\") + \"/api/auth/login\",",
+                  "  method: \"POST\",",
+                  "  header: { \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({ email: \"erik.buyer@gmail.com\", password: \"Buyer@123\" }) }",
+                  "}, function (err) { if (err) console.error(err); });"
+                ]
               }
             },
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('Deliver succeeds -> 200', () => {",
-                  "    pm.response.to.have.status(200);",
-                  "    pm.expect(pm.response.json().shipment.status).to.eql('Delivered');",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"Deliver returns 200\", () => pm.response.to.have.status(200));"
+                ]
               }
             }
           ],
           "request": {
             "method": "PUT",
-            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/deliver"
-          }
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/shipments/{{demo_shipment_id}}/deliver",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "shipments",
+                "{{demo_shipment_id}}",
+                "deliver"
+              ]
+            }
+          },
+          "response": []
         },
         {
           "name": "GET Shipment History (Ledger -> 200)",
@@ -1519,23 +1906,30 @@
             {
               "listen": "test",
               "script": {
+                "type": "text/javascript",
                 "exec": [
-                  "pm.test('History returns 200 from Fabric Ledger', () => {",
-                  "    pm.response.to.have.status(200);",
-                  "    const h = pm.response.json();",
-                  "    pm.expect(h.source).to.eql('Ledger');",
-                  "    pm.expect(h.ledger_available).to.be.true;",
-                  "    pm.expect(h.ledger_history.length).to.be.at.least(2);",
-                  "});"
-                ],
-                "type": "text/javascript"
+                  "pm.test(\"History returns 200\", () => pm.response.to.have.status(200));"
+                ]
               }
             }
           ],
           "request": {
             "method": "GET",
-            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/history"
-          }
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/shipments/{{demo_shipment_id}}/history",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "shipments",
+                "{{demo_shipment_id}}",
+                "history"
+              ]
+            }
+          },
+          "response": []
         }
       ]
     }

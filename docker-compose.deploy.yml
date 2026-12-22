@@ -10,6 +10,28 @@ services:
       - s3_data:/data
     restart: unless-stopped
 
+  fabric-gateway:
+    profiles: ["fabric"]
+    build:
+      context: ./fabric-gateway
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: "5101"
+      GATEWAY_HOST: "0.0.0.0"
+      GATEWAY_API_KEY: ${GATEWAY_API_KEY:?GATEWAY_API_KEY is required}
+      ALLOW_SIGNER_ROLE_OVERRIDE: "false"
+      CHANNEL_NAME: ${CHANNEL_NAME:-exportchannel}
+      CHAINCODE_NAME: ${CHAINCODE_NAME:-export-docs}
+      ORG1_PEER_ENDPOINT: ${ORG1_PEER_ENDPOINT:-host.docker.internal:7051}
+      ORG2_PEER_ENDPOINT: ${ORG2_PEER_ENDPOINT:-host.docker.internal:9051}
+      FABRIC_TEST_NETWORK_DIR: /fabric
+    volumes:
+      - ./fabric-network/test-network/organizations:/fabric/organizations:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
   api:
     build:
       context: ./ExportDocTrackerPlatform
@@ -17,10 +39,11 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__DefaultConnection: ${DB_CONNECTION_STRING:?DB_CONNECTION_STRING is required}
+      Database__AutoMigrate: ${AUTO_MIGRATE:-true}
       Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:8080}
       Seed__AllowDemoAccounts: ${SEED_ALLOW_DEMO_ACCOUNTS:-false}
       Ledger__Enabled: ${LEDGER_ENABLED:-true}
-      Ledger__GatewayUrl: ${LEDGER_GATEWAY_URL:-http://host.docker.internal:5101}
+      Ledger__GatewayUrl: ${LEDGER_GATEWAY_URL:-http://fabric-gateway:5101}
       Ledger__ApiKey: ${GATEWAY_API_KEY:-}
       Storage__Provider: ${STORAGE_PROVIDER:-S3}
       Storage__S3__ServiceUrl: ${S3_SERVICE_URL:-http://s3:9000}

@@ -88,6 +88,7 @@ app.MapControllers();
 
 var allowDemoSeed = app.Environment.IsDevelopment()
     || builder.Configuration.GetValue("Seed:AllowDemoAccounts", false);
-await app.Services.SeedDatabaseAsync(allowDemoSeed);
+var autoMigrate = builder.Configuration.GetValue("Database:AutoMigrate", false);
+await app.Services.SeedDatabaseAsync(allowDemoSeed, autoMigrate);
 
 app.Run();

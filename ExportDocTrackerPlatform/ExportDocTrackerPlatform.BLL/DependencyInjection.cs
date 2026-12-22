@@ -30,7 +30,7 @@ namespace ExportDocTrackerPlatform.BLL
             return services;
         }
 
-        public static Task SeedDatabaseAsync(this IServiceProvider serviceProvider, bool allowDemoAccounts = false) =>
-            DataSeeder.SeedAsync(serviceProvider, allowDemoAccounts);
+        public static Task SeedDatabaseAsync(this IServiceProvider serviceProvider, bool allowDemoAccounts = false, bool autoMigrate = false) =>
+            DataSeeder.SeedAsync(serviceProvider, allowDemoAccounts, autoMigrate);
     }
 }
