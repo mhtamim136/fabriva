@@ -12,7 +12,9 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             Guid shipmentId,
             DocumentType docType,
             Document newDoc,
-            bool isPreLoadingDoc);
+            bool isPreLoadingDoc,
+            bool isAnchoredLc = false);
+        Task<List<Document>> GetReviewQueueAsync(UserRole role, Guid? bankId, Guid? buyerId);
         Task AddOutboxAsync(LedgerOutbox item);
         Task AddVerificationAsync(DocumentVerification verification);
         Task SaveChangesAsync();

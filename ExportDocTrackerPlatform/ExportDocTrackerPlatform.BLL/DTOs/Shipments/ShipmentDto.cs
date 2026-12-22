@@ -17,6 +17,14 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Shipments
         public decimal? shipment_amount { get; set; }
         public DateTime? loading_approved_at { get; set; }
         public Guid? loading_approved_by { get; set; }
+        public string? lc_number { get; set; }
+        public decimal? lc_amount { get; set; }
+        public string? lc_currency { get; set; }
+        public DateTime? lc_expiry_date { get; set; }
+        public bool? lc_partial_shipment_allowed { get; set; }
+        public Guid? lc_anchored_by { get; set; }
+        public DateTime? lc_anchored_at { get; set; }
+        public string? lc_data_hash { get; set; }
         public ShipmentStatus status { get; set; }
         public List<ShipmentDocumentDto> checklist { get; set; } = new();
     }

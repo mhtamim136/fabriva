@@ -17,6 +17,41 @@ namespace ExportDocTrackerPlatform.Controllers
             _documentService = documentService;
         }
 
+        [HttpPost("/api/shipments/{id}/lc")]
+        [SessionAuthorizer(UserRole.Bank)]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(15 * 1024 * 1024)]
+        public async Task<IActionResult> AnchorLc(Guid id, [FromForm] AnchorLcFormRequest request)
+        {
+            var dto = new AnchorLcDto
+            {
+                lc_number = request.lc_number,
+                lc_amount = request.lc_amount,
+                lc_currency = request.lc_currency,
+                lc_expiry_date = request.lc_expiry_date,
+                partial_shipment_allowed = request.partial_shipment_allowed,
+                file = request.file == null
+                    ? null
+                    : new FileUploadInput
+                    {
+                        FileName = request.file.FileName ?? string.Empty,
+                        Length = request.file.Length,
+                        OpenReadStream = request.file.OpenReadStream
+                    }
+            };
+
+            var result = await _documentService.AnchorLcAsync(id, dto);
+            if (!result.IsSuccess)
+            {
+                return StatusCode(result.StatusCode, new { message = result.Message });
+            }
+
+            return CreatedAtAction(
+                nameof(GetById),
+                new { id = result.Data!.id },
+                new { message = result.Message, document = result.Data });
+        }
+
         [HttpPost("/api/shipments/{id}/documents")]
         [SessionAuthorizer(UserRole.Exporter)]
         [Consumes("multipart/form-data")]
@@ -50,6 +85,19 @@ namespace ExportDocTrackerPlatform.Controllers
                 nameof(GetById),
                 new { id = result.Data!.id },
                 new { message = result.Message, document = result.Data });
+        }
+
+        [HttpGet("/api/documents/review-queue")]
+        [SessionAuthorizer(UserRole.Bank, UserRole.Admin, UserRole.Buyer)]
+        public async Task<IActionResult> GetReviewQueue()
+        {
+            var result = await _documentService.GetReviewQueueAsync();
+            if (!result.IsSuccess)
+            {
+                return StatusCode(result.StatusCode, new { message = result.Message });
+            }
+
+            return Ok(result.Data);
         }
 
         [HttpGet("/api/shipments/{id}/documents")]
@@ -98,6 +146,19 @@ namespace ExportDocTrackerPlatform.Controllers
         public async Task<IActionResult> Attest(Guid id, [FromBody] AttestDocumentDto dto)
         {
             var result = await _documentService.AttestAsync(id, dto);
+            if (!result.IsSuccess)
+            {
+                return StatusCode(result.StatusCode, new { message = result.Message });
+            }
+
+            return Ok(new { message = result.Message, document = result.Data });
+        }
+
+        [HttpPost("/api/documents/{id}/waive")]
+        [SessionAuthorizer(UserRole.Buyer)]
+        public async Task<IActionResult> Waive(Guid id, [FromBody] WaiveDiscrepancyDto dto)
+        {
+            var result = await _documentService.WaiveDiscrepancyAsync(id, dto);
             if (!result.IsSuccess)
             {
                 return StatusCode(result.StatusCode, new { message = result.Message });

@@ -51,7 +51,11 @@ export function DocumentSlotCard({
   onUpload,
   onAttest,
   onReject,
+  onAnchorLc,
+  onWaive,
   onRetryLedger,
+  canAnchorLc,
+  canWaive,
 }: {
   shipmentId: string;
   docType: DocumentType;
@@ -62,6 +66,8 @@ export function DocumentSlotCard({
   canAttest: boolean;
   canVerify: boolean;
   canRetryLedger: boolean;
+  canAnchorLc?: boolean;
+  canWaive?: boolean;
   selectedFile: File | undefined;
   uploading: boolean;
   busyAction: boolean;
@@ -69,10 +75,13 @@ export function DocumentSlotCard({
   onUpload: () => void;
   onAttest: () => void;
   onReject: () => void;
+  onAnchorLc?: () => void;
+  onWaive?: () => void;
   onRetryLedger: () => void;
 }) {
   const Icon = DOC_ICONS[docType];
   const isRejected = activeDoc?.attest_status === 'Rejected';
+  const hasDiscrepancy = activeDoc?.precheck_status === 'Failed' && !activeDoc.waived_by_buyer;
   const approverLabel = requiredSealBy === 'Bank' ? 'Trade Bank' : 'Port Authority';
 
   return (
@@ -105,14 +114,38 @@ export function DocumentSlotCard({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <HashChip value={activeDoc.file_hash} label="SHA-256" />
+              <HashChip value={activeDoc.file_hash} label="PDF SHA-256" />
+              {activeDoc.data_hash && <HashChip value={activeDoc.data_hash} label="Data SHA-256" />}
               <StatusBadge value={activeDoc.ledger_status} />
-              {activeDoc.requires_manual_review && (
-                <StatusBadge value="Pending" label="Manual Review" />
+              {activeDoc.precheck_status && activeDoc.precheck_status !== 'NotRun' && (
+                <StatusBadge
+                  value={activeDoc.precheck_status}
+                  label={`Pre-check: ${activeDoc.precheck_status}`}
+                />
+              )}
+              {activeDoc.waived_by_buyer && (
+                <StatusBadge value="Attested" label="Buyer Waived" />
               )}
             </div>
 
-            {activeDoc.content_check_note && (
+            {activeDoc.discrepancy_summary && (
+              <div className="rounded border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-800">
+                <strong>Discrepancy:</strong> {activeDoc.discrepancy_summary}
+                {activeDoc.waived_by_buyer && activeDoc.waiver_note && (
+                  <div className="mt-0.5 text-emerald-800">
+                    <strong>Waiver:</strong> {activeDoc.waiver_note}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeDoc.rejection_reason && (
+              <div className="rounded border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-800">
+                <strong>Rejected:</strong> {activeDoc.rejection_reason}
+              </div>
+            )}
+
+            {activeDoc.content_check_note && !activeDoc.discrepancy_summary && (
               <div
                 className={`rounded border px-2 py-1 text-[11px] ${
                   activeDoc.requires_manual_review
@@ -133,7 +166,9 @@ export function DocumentSlotCard({
           </div>
         ) : (
           <div className="mt-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/40 p-3 text-xs text-slate-400">
-            Waiting for exporter to upload this PDF.
+            {docType === 'LC'
+              ? 'Waiting for assigned Trade Bank to anchor structured LC terms and PDF.'
+              : 'Waiting for exporter to upload this PDF.'}
           </div>
         )}
       </div>
@@ -185,9 +220,29 @@ export function DocumentSlotCard({
             </Button>
           )}
 
+          {canAnchorLc && onAnchorLc && (
+            <Button size="sm" variant="primary" disabled={busyAction} onClick={onAnchorLc}>
+              <Landmark className="h-3.5 w-3.5" />
+              {activeDoc ? 'Replace LC' : 'Anchor LC'}
+            </Button>
+          )}
+
+          {canWaive && onWaive && hasDiscrepancy && (
+            <Button size="sm" variant="outline" disabled={busyAction} onClick={onWaive}>
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Waive Discrepancy
+            </Button>
+          )}
+
           {canAttest && (
             <>
-              <Button size="sm" variant="success" disabled={busyAction} onClick={onAttest}>
+              <Button
+                size="sm"
+                variant="success"
+                disabled={busyAction || hasDiscrepancy}
+                title={hasDiscrepancy ? 'Resolve discrepancy or obtain buyer waiver first' : undefined}
+                onClick={onAttest}
+              >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Approve
               </Button>

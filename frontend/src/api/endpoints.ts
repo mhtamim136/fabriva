@@ -84,6 +84,7 @@ export const shipmentsApi = {
       port_of_loading: string | null;
       port_of_discharge: string | null;
       etd: string | null;
+      shipment_amount?: number | null;
     },
   ) =>
     apiRequest<{ message: string; shipment: ShipmentDto }>(`/api/shipments/${id}`, {
@@ -175,6 +176,30 @@ export const documentsApi = {
     apiRequest<DocumentDto[]>(`/api/shipments/${shipmentId}/documents`),
   getById: (id: string) => apiRequest<DocumentDto>(`/api/documents/${id}`),
   fileUrl: (id: string) => `/api/documents/${id}/file`,
+  getReviewQueue: () => apiRequest<DocumentDto[]>('/api/documents/review-queue'),
+  anchorLc: (
+    shipmentId: string,
+    payload: {
+      lc_number: string;
+      lc_amount: number;
+      lc_currency: string;
+      lc_expiry_date: string;
+      partial_shipment_allowed: boolean;
+      file: File;
+    },
+  ) => {
+    const form = new FormData();
+    form.append('lc_number', payload.lc_number);
+    form.append('lc_amount', String(payload.lc_amount));
+    form.append('lc_currency', payload.lc_currency);
+    form.append('lc_expiry_date', payload.lc_expiry_date);
+    form.append('partial_shipment_allowed', String(payload.partial_shipment_allowed));
+    form.append('file', payload.file);
+    return apiRequest<{ message: string; document: DocumentDto }>(
+      `/api/shipments/${shipmentId}/lc`,
+      { method: 'POST', body: form },
+    );
+  },
   upload: (shipmentId: string, documentType: DocumentType, file: File) => {
     const form = new FormData();
     form.append('document_type', documentType);
@@ -184,10 +209,15 @@ export const documentsApi = {
       { method: 'POST', body: form },
     );
   },
-  attest: (id: string, decision: Exclude<AttestStatus, 'Pending'>) =>
+  attest: (id: string, decision: Exclude<AttestStatus, 'Pending' | 'Superseded'>, reason?: string) =>
     apiRequest<{ message: string; document: DocumentDto }>(`/api/documents/${id}/attest`, {
       method: 'POST',
-      body: JSON.stringify({ decision }),
+      body: JSON.stringify({ decision, reason: reason?.trim() || null }),
+    }),
+  waive: (id: string, note: string) =>
+    apiRequest<{ message: string; document: DocumentDto }>(`/api/documents/${id}/waive`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
     }),
   verify: (id: string, file: File) => {
     const form = new FormData();

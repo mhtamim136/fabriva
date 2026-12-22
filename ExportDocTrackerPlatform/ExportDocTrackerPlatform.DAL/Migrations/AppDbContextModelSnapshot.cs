@@ -132,6 +132,10 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<string>("discrepancy_summary")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("document_type")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -164,6 +168,11 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("precheck_status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<string>("rejection_reason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -174,11 +183,27 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.Property<Guid>("shipment_id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("system_data_matched")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("uploaded_at")
                         .HasColumnType("datetime2");
 
                     b.Property<Guid>("uploaded_by")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("waived_at")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("waived_by_buyer")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("waived_by_user_id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("waiver_note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.HasKey("id");
 
@@ -370,6 +395,33 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
 
                     b.Property<Guid>("export_order_id")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("lc_amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("lc_anchored_at")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("lc_anchored_by")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("lc_currency")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("lc_data_hash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("lc_expiry_date")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("lc_number")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<bool?>("lc_partial_shipment_allowed")
+                        .HasColumnType("bit");
 
                     b.Property<DateTime?>("loading_approved_at")
                         .HasColumnType("datetime2");

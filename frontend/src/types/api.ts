@@ -9,9 +9,15 @@ export type DocumentType =
   | 'BillOfLading'
   | 'CertificateOfOrigin';
 export type LedgerStatus = 'Pending' | 'Registered' | 'Failed';
-export type AttestStatus = 'Pending' | 'Attested' | 'Rejected';
+export type AttestStatus = 'Pending' | 'Attested' | 'Rejected' | 'Superseded';
+export type PrecheckStatus = 'NotRun' | 'Passed' | 'Failed' | 'NeedsReview';
 export type ChecklistStatus = 'Pending' | 'Uploaded' | 'Attested';
-export type VerificationStatus = 'Verified' | 'Tampered' | 'NotAttested';
+export type VerificationStatus =
+  | 'VerifiedOnLedger'
+  | 'LedgerUnavailable_CacheOnly'
+  | 'IntegrityMismatch'
+  | 'NotAttested'
+  | 'Superseded';
 
 export const DOCUMENT_TYPES: DocumentType[] = [
   'LC',
@@ -64,8 +70,17 @@ export interface ShipmentDto {
   port_of_loading: string | null;
   port_of_discharge: string | null;
   etd: string | null;
+  shipment_amount?: number | null;
   loading_approved_at?: string | null;
   loading_approved_by?: string | null;
+  lc_number?: string | null;
+  lc_amount?: number | null;
+  lc_currency?: string | null;
+  lc_expiry_date?: string | null;
+  lc_partial_shipment_allowed?: boolean | null;
+  lc_anchored_by?: string | null;
+  lc_anchored_at?: string | null;
+  lc_data_hash?: string | null;
   status: ShipmentStatus;
   checklist: ShipmentDocumentDto[];
 }
@@ -175,8 +190,17 @@ export interface DocumentDto {
   attest_status: AttestStatus;
   attested_by: string | null;
   attested_at: string | null;
+  rejection_reason?: string | null;
+  data_hash?: string | null;
   is_replaced: boolean;
   requires_manual_review?: boolean;
+  precheck_status?: PrecheckStatus;
+  system_data_matched?: boolean;
+  discrepancy_summary?: string | null;
+  waived_by_buyer?: boolean;
+  waived_by_user_id?: string | null;
+  waived_at?: string | null;
+  waiver_note?: string | null;
   content_check_note?: string | null;
 }
 

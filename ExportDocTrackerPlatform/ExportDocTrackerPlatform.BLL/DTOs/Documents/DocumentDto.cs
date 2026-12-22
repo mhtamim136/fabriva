@@ -21,6 +21,13 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Documents
         public string? data_hash { get; set; }
         public bool is_replaced { get; set; }
         public bool requires_manual_review { get; set; }
+        public PrecheckStatus precheck_status { get; set; }
+        public bool system_data_matched { get; set; }
+        public string? discrepancy_summary { get; set; }
+        public bool waived_by_buyer { get; set; }
+        public Guid? waived_by_user_id { get; set; }
+        public DateTime? waived_at { get; set; }
+        public string? waiver_note { get; set; }
         public string? content_check_note { get; set; }
     }
 }

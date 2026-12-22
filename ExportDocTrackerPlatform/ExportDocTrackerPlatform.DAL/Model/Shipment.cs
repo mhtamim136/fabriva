@@ -40,6 +40,26 @@ namespace ExportDocTrackerPlatform.DAL.Model
 
         public Guid? loading_approved_by { get; set; }
 
+        [MaxLength(60)]
+        public string? lc_number { get; set; }
+
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal? lc_amount { get; set; }
+
+        [MaxLength(10)]
+        public string? lc_currency { get; set; }
+
+        public DateTime? lc_expiry_date { get; set; }
+
+        public bool? lc_partial_shipment_allowed { get; set; }
+
+        public Guid? lc_anchored_by { get; set; }
+
+        public DateTime? lc_anchored_at { get; set; }
+
+        [MaxLength(64)]
+        public string? lc_data_hash { get; set; }
+
         public ICollection<Document> Documents { get; set; } = new List<Document>();
         public ICollection<ShipmentDocument> ShipmentDocuments { get; set; } = new List<ShipmentDocument>();
     }

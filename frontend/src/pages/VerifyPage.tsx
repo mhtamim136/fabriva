@@ -210,17 +210,19 @@ export function VerifyPage() {
             <div className="space-y-4">
               <div
                 className={`rounded-xl border-2 p-4 ${
-                  result.status === 'Verified'
+                  result.status === 'VerifiedOnLedger'
                     ? 'border-emerald-300 bg-emerald-50/70'
-                    : result.status === 'NotAttested'
+                    : result.status === 'NotAttested' || result.status === 'LedgerUnavailable_CacheOnly'
                       ? 'border-amber-300 bg-amber-50/70'
-                      : 'border-red-300 bg-red-50/70'
+                      : result.status === 'Superseded'
+                        ? 'border-slate-300 bg-slate-100'
+                        : 'border-red-300 bg-red-50/70'
                 }`}
               >
                 <div className="flex items-start gap-3">
-                  {result.status === 'Verified' ? (
+                  {result.status === 'VerifiedOnLedger' ? (
                     <CheckCircle2 className="h-6 w-6 text-emerald-600 mt-0.5 shrink-0" />
-                  ) : result.status === 'NotAttested' ? (
+                  ) : result.status === 'NotAttested' || result.status === 'LedgerUnavailable_CacheOnly' ? (
                     <AlertTriangle className="h-6 w-6 text-amber-600 mt-0.5 shrink-0" />
                   ) : (
                     <ShieldAlert className="h-6 w-6 text-red-600 mt-0.5 shrink-0" />

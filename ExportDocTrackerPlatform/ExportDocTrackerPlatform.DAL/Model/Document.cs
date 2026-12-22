@@ -61,6 +61,22 @@ namespace ExportDocTrackerPlatform.DAL.Model
 
         public bool requires_manual_review { get; set; } = false;
 
+        public PrecheckStatus precheck_status { get; set; } = PrecheckStatus.NotRun;
+
+        public bool system_data_matched { get; set; } = false;
+
+        [MaxLength(500)]
+        public string? discrepancy_summary { get; set; }
+
+        public bool waived_by_buyer { get; set; } = false;
+
+        public Guid? waived_by_user_id { get; set; }
+
+        public DateTime? waived_at { get; set; }
+
+        [MaxLength(500)]
+        public string? waiver_note { get; set; }
+
         [MaxLength(500)]
         public string? content_check_note { get; set; }
 

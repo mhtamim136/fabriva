@@ -127,6 +127,9 @@ namespace ExportDocTrackerPlatform.DAL.EF
                 entity.Property(d => d.attest_status)
                     .HasConversion<string>()
                     .HasMaxLength(30);
+                entity.Property(d => d.precheck_status)
+                    .HasConversion<string>()
+                    .HasMaxLength(30);
 
                 entity.HasOne(d => d.Shipment)
                     .WithMany(s => s.Documents)

@@ -60,6 +60,17 @@ export function ShipmentDetailPage() {
   const [uploadingType, setUploadingType] = useState<DocumentType | null>(null);
   const [selectedFiles, setSelectedFiles] = useState<Partial<Record<DocumentType, File>>>({});
 
+  const [rejectDocId, setRejectDocId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [waiveDocId, setWaiveDocId] = useState<string | null>(null);
+  const [waiveNote, setWaiveNote] = useState('');
+  const [lcOpen, setLcOpen] = useState(false);
+  const [lcNumber, setLcNumber] = useState('');
+  const [lcAmount, setLcAmount] = useState('');
+  const [lcCurrency, setLcCurrency] = useState('USD');
+  const [lcExpiry, setLcExpiry] = useState('2027-06-30');
+  const [lcFile, setLcFile] = useState<File | null>(null);
+
   const shipmentQuery = useQuery({
     queryKey: ['shipment', id],
     queryFn: () => shipmentsApi.getById(id),
@@ -157,14 +168,59 @@ export function ShipmentDetailPage() {
   });
 
   const attestMutation = useMutation({
-    mutationFn: ({ docId, decision }: { docId: string; decision: Exclude<AttestStatus, 'Pending'> }) =>
-      documentsApi.attest(docId, decision),
+    mutationFn: ({
+      docId,
+      decision,
+      reason,
+    }: {
+      docId: string;
+      decision: Exclude<AttestStatus, 'Pending' | 'Superseded'>;
+      reason?: string;
+    }) => documentsApi.attest(docId, decision, reason),
     onSuccess: async (res) => {
       notify(res.message, res.document.attest_status === 'Rejected' ? 'info' : 'success');
+      setRejectDocId(null);
+      setRejectReason('');
       await invalidateShipmentData();
     },
     onError: (err) => {
       notify(err instanceof ApiError ? err.message : 'Approval action failed.', 'error');
+    },
+  });
+
+  const waiveMutation = useMutation({
+    mutationFn: ({ docId, note }: { docId: string; note: string }) => documentsApi.waive(docId, note),
+    onSuccess: async (res) => {
+      notify(res.message, 'success');
+      setWaiveDocId(null);
+      setWaiveNote('');
+      await invalidateShipmentData();
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Waiver failed.', 'error');
+    },
+  });
+
+  const anchorLcMutation = useMutation({
+    mutationFn: () => {
+      if (!lcFile) throw new Error('Select an LC PDF file.');
+      return documentsApi.anchorLc(id, {
+        lc_number: lcNumber.trim(),
+        lc_amount: Number(lcAmount),
+        lc_currency: lcCurrency.trim() || 'USD',
+        lc_expiry_date: lcExpiry,
+        partial_shipment_allowed: true,
+        file: lcFile,
+      });
+    },
+    onSuccess: async (res) => {
+      notify(res.message, 'success');
+      setLcOpen(false);
+      setLcFile(null);
+      await invalidateShipmentData();
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Failed to anchor LC.', 'error');
     },
   });
 
@@ -234,18 +290,20 @@ export function ShipmentDetailPage() {
   const attestedCount = shipment.checklist.filter((c) => c.status === 'Attested').length;
   const allAttested = attestedCount === 5;
   const preLoadingAttestedCount = shipment.checklist.filter(
-    (c) => c.document_type !== 'BillOfLading' && c.status === 'Attested',
+    (c) =>
+      (c.document_type === 'LC' || c.document_type === 'CommercialInvoice' || c.document_type === 'PackingList') &&
+      c.status === 'Attested',
   ).length;
-  const preLoadingReady = preLoadingAttestedCount === 4;
+  const preLoadingReady = preLoadingAttestedCount === 3;
   const isCreated = shipment.status === 'Created';
   const isLoadingApproved = shipment.status === 'LoadingApproved';
   const isEditable = isCreated || isLoadingApproved;
 
   const stages = [
     { label: 'Created', done: true },
-    { label: `Pre-Load (${preLoadingAttestedCount}/4)`, done: preLoadingReady || !isCreated },
+    { label: `Pre-Load (${preLoadingAttestedCount}/3)`, done: preLoadingReady || !isCreated },
     { label: 'Loading Cleared', done: !isCreated },
-    { label: 'B/L & Dispatched', done: shipment.status === 'Dispatched' || shipment.status === 'Delivered' },
+    { label: 'B/L, COO & Dispatched', done: shipment.status === 'Dispatched' || shipment.status === 'Delivered' },
     { label: 'Delivered', done: shipment.status === 'Delivered' },
   ];
 
@@ -311,7 +369,7 @@ export function ShipmentDetailPage() {
                   onClick={() => approveLoadingMutation.mutate()}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  {approveLoadingMutation.isPending ? 'Approving...' : 'Approve Loading (4/4)'}
+                  {approveLoadingMutation.isPending ? 'Approving...' : 'Approve Loading (3/3)'}
                 </Button>
               )}
 
@@ -391,10 +449,10 @@ export function ShipmentDetailPage() {
                     : isLoadingApproved && allAttested
                       ? 'B/L Approved (5/5) — Exporter may trigger Final Dispatch.'
                       : isLoadingApproved
-                        ? 'Loading Cleared (4/4 Pre-Load Approved) — upload & attest Bill of Lading for final dispatch.'
+                        ? 'Loading Cleared (3/3 Pre-Load Approved) — upload & attest B/L and COO for final dispatch.'
                         : preLoadingReady
-                          ? 'Pre-Load Docs Complete (4/4) — click Approve Loading to clear cargo for vessel loading.'
-                          : `Pre-Load Locked (${preLoadingAttestedCount}/4 Pre-Load Docs) — attest LC, Invoice, Packing List & COO first.`}
+                          ? 'Pre-Load Docs Complete (3/3) — click Approve Loading to clear cargo for vessel loading.'
+                          : `Pre-Load Locked (${preLoadingAttestedCount}/3 Pre-Load Docs) — anchor LC and attest Invoice & Packing List first.`}
               </span>
             </div>
             <span className="font-mono text-xs font-semibold tabular-nums">{attestedCount} / 5</span>
@@ -427,21 +485,33 @@ export function ShipmentDetailPage() {
                 checklistStatus={checklist?.status ?? 'Pending'}
                 activeDoc={activeDoc}
                 requiredSealBy={requiredAttesterFor(docType)}
-                canUpload={isEditable && user?.role === 'Exporter'}
-                canAttest={Boolean(isEditable && activeDoc && canAttestDocType(user?.role, docType))}
+                canUpload={isEditable && user?.role === 'Exporter' && docType !== 'LC'}
+                canAnchorLc={Boolean(isEditable && user?.role === 'Bank' && docType === 'LC')}
+                canWaive={Boolean(isEditable && user?.role === 'Buyer' && activeDoc)}
+                canAttest={Boolean(isEditable && activeDoc && docType !== 'LC' && canAttestDocType(user?.role, docType))}
                 canVerify={canVerify}
                 canRetryLedger={canRetryLedger}
                 selectedFile={selectedFiles[docType]}
                 uploading={uploadingType === docType}
-                busyAction={attestMutation.isPending || retryLedgerMutation.isPending}
+                busyAction={attestMutation.isPending || retryLedgerMutation.isPending || waiveMutation.isPending || anchorLcMutation.isPending}
                 onSelectFile={(f) => setSelectedFiles((prev) => ({ ...prev, [docType]: f }))}
                 onUpload={() => void handleUpload(docType)}
                 onAttest={() =>
                   activeDoc && attestMutation.mutate({ docId: activeDoc.id, decision: 'Attested' })
                 }
-                onReject={() =>
-                  activeDoc && attestMutation.mutate({ docId: activeDoc.id, decision: 'Rejected' })
-                }
+                onReject={() => {
+                  if (activeDoc) {
+                    setRejectDocId(activeDoc.id);
+                    setRejectReason('');
+                  }
+                }}
+                onAnchorLc={() => setLcOpen(true)}
+                onWaive={() => {
+                  if (activeDoc) {
+                    setWaiveDocId(activeDoc.id);
+                    setWaiveNote('');
+                  }
+                }}
                 onRetryLedger={() => activeDoc && retryLedgerMutation.mutate(activeDoc.id)}
               />
             );
@@ -607,6 +677,103 @@ export function ShipmentDetailPage() {
         <div className="flex justify-end">
           <Button variant="secondary" onClick={() => setBlockedList(null)}>Close</Button>
         </div>
+      </Modal>
+
+      <Modal open={Boolean(rejectDocId)} title="Reject Document" onClose={() => setRejectDocId(null)}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (rejectDocId && rejectReason.trim()) {
+              attestMutation.mutate({ docId: rejectDocId, decision: 'Rejected', reason: rejectReason.trim() });
+            }
+          }}
+          className="space-y-3"
+        >
+          <FieldLabel label="Rejection Reason" required />
+          <Input
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder="Explain why this document is rejected..."
+            required
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setRejectDocId(null)}>Cancel</Button>
+            <Button type="submit" variant="danger" disabled={attestMutation.isPending || !rejectReason.trim()}>
+              Confirm Reject
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={Boolean(waiveDocId)} title="Waive Pre-Check Discrepancy" onClose={() => setWaiveDocId(null)}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (waiveDocId && waiveNote.trim().length >= 5) {
+              waiveMutation.mutate({ docId: waiveDocId, note: waiveNote.trim() });
+            }
+          }}
+          className="space-y-3"
+        >
+          <FieldLabel label="Buyer Waiver Note" required />
+          <Input
+            value={waiveNote}
+            onChange={(e) => setWaiveNote(e.target.value)}
+            placeholder="Accept discrepancy and authorize authority attestation..."
+            required
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setWaiveDocId(null)}>Cancel</Button>
+            <Button type="submit" variant="success" disabled={waiveMutation.isPending || waiveNote.trim().length < 5}>
+              Submit Waiver
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={lcOpen} title="Bank — Anchor Structured LC" onClose={() => setLcOpen(false)}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            anchorLcMutation.mutate();
+          }}
+          className="space-y-3"
+        >
+          <div>
+            <FieldLabel label="LC Number" required />
+            <Input value={lcNumber} onChange={(e) => setLcNumber(e.target.value)} placeholder="LC-2027-001" required />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <FieldLabel label="LC Amount" required />
+              <Input type="number" step="0.01" value={lcAmount} onChange={(e) => setLcAmount(e.target.value)} required />
+            </div>
+            <div>
+              <FieldLabel label="Currency" required />
+              <Input value={lcCurrency} onChange={(e) => setLcCurrency(e.target.value)} required />
+            </div>
+          </div>
+          <div>
+            <FieldLabel label="Expiry Date" required />
+            <Input type="date" value={lcExpiry} onChange={(e) => setLcExpiry(e.target.value)} required />
+          </div>
+          <div>
+            <FieldLabel label="LC PDF File" required />
+            <input
+              type="file"
+              accept=".pdf,application/pdf"
+              required
+              onChange={(e) => setLcFile(e.target.files?.[0] ?? null)}
+              className="w-full text-xs text-slate-700"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setLcOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={anchorLcMutation.isPending || !lcFile}>
+              {anchorLcMutation.isPending ? 'Anchoring...' : 'Anchor LC on Ledger'}
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

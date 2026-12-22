@@ -49,7 +49,9 @@ export function shortHash(value: string | null | undefined, head = 10, tail = 8)
 }
 
 export function requiredAttesterFor(docType: DocumentType): UserRole {
-  return docType === 'LC' ? 'Bank' : 'Admin';
+  return docType === 'LC' || docType === 'CommercialInvoice' || docType === 'PackingList'
+    ? 'Bank'
+    : 'Admin';
 }
 
 export function canAttestDocType(role: UserRole | undefined, docType: DocumentType) {

@@ -69,6 +69,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             var docType = dto.document_type.Value;
+            if (docType == DocumentType.LC)
+            {
+                return ServiceResult<DocumentDto>.Fail(
+                    ServiceStatusCodes.Forbidden,
+                    "Forbidden: exporters cannot upload the Letter of Credit. The assigned advising bank must anchor structured LC terms and PDF via POST /api/shipments/{id}/lc.");
+            }
             var file = dto.file;
 
             if (file == null || file.Length == 0)
@@ -149,13 +155,49 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
             var extractedText = _pdfTextExtractor.ExtractNormalizedText(file.OpenReadStream);
             var contentCheck = _contentValidator.Validate(docType, shipment, extractedText);
+
+            PrecheckStatus precheckStatus;
+            bool systemDataMatched;
+            string? discrepancySummary = null;
+            string? contentNote;
+            bool requiresManualReview;
+
             if (!contentCheck.IsValid)
             {
-                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, contentCheck.ErrorMessage ?? "PDF content check failed.");
+                // Discrepancies do NOT reject upload with 400; log for Bank/Admin review or Buyer waiver.
+                precheckStatus = PrecheckStatus.Failed;
+                systemDataMatched = false;
+                discrepancySummary = contentCheck.ErrorMessage;
+                contentNote = contentCheck.ErrorMessage;
+                requiresManualReview = true;
+            }
+            else if (contentCheck.RequiresManualReview)
+            {
+                precheckStatus = PrecheckStatus.NeedsReview;
+                systemDataMatched = false;
+                contentNote = contentCheck.Note;
+                requiresManualReview = true;
+            }
+            else
+            {
+                precheckStatus = PrecheckStatus.Passed;
+                systemDataMatched = true;
+                contentNote = contentCheck.Note;
+                requiresManualReview = false;
             }
 
             var docId = Guid.NewGuid();
             var relativePath = await _documentStorageService.SavePdfAsync(shipmentId, docId, file.OpenReadStream);
+
+            var (docCanonicalJson, docDataHash) = CanonicalJsonHasher.HashObject(new Dictionary<string, object?>
+            {
+                ["documentId"] = docId.ToString(),
+                ["documentType"] = docType.ToString(),
+                ["fileHash"] = fileHash,
+                ["orderNumber"] = shipment.ExportOrder?.order_number ?? string.Empty,
+                ["shipmentAmount"] = shipment.shipment_amount?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "",
+                ["shipmentNumber"] = shipment.shipment_number
+            });
 
             var newDoc = new Document
             {
@@ -165,13 +207,18 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 file_name = safeFileName,
                 file_path = relativePath,
                 file_hash = fileHash,
+                data_hash = docDataHash,
+                canonical_data_json = docCanonicalJson,
                 uploaded_by = currentUser.id,
                 uploaded_at = DateTime.UtcNow,
                 ledger_status = LedgerStatus.Pending,
                 attest_status = AttestStatus.Pending,
+                precheck_status = precheckStatus,
+                system_data_matched = systemDataMatched,
+                discrepancy_summary = discrepancySummary,
                 is_replaced = false,
-                requires_manual_review = contentCheck.RequiresManualReview,
-                content_check_note = contentCheck.Note
+                requires_manual_review = requiresManualReview,
+                content_check_note = contentNote
             };
 
             var isPreLoadingDoc = ShipmentService.PreLoadingDocTypes.Contains(docType);
@@ -207,6 +254,243 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 ledgerRes.IsSuccess
                     ? "Document uploaded and registered on ledger."
                     : "Document uploaded (ledger offline fallback: status set to Pending).");
+        }
+
+        public async Task<ServiceResult<DocumentDto>> AnchorLcAsync(Guid shipmentId, AnchorLcDto dto)
+        {
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+            }
+            if (currentUser.role != UserRole.Bank)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only the assigned advising bank can anchor an LC.");
+            }
+
+            var lcNumber = dto.lc_number.Trim();
+            if (lcNumber.Length < 3)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "LC number must be at least 3 characters.");
+            }
+            if (!dto.lc_amount.HasValue || dto.lc_amount.Value <= 0)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "LC amount must be greater than 0.");
+            }
+            if (!dto.lc_expiry_date.HasValue || dto.lc_expiry_date.Value.Date < DateTime.UtcNow.Date)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "LC expiry date must be today or in the future.");
+            }
+
+            var file = dto.file;
+            if (file == null || file.Length == 0 || file.Length > MaxFileBytes)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "Valid LC PDF file (max 10 MB) is required.");
+            }
+
+            var safeFileName = Path.GetFileName(file.FileName ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(safeFileName) || !safeFileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "Only .pdf files are allowed.");
+            }
+
+            var shipment = await _shipmentRepository.GetByIdWithDetailsAsync(shipmentId, asNoTracking: false);
+            if (shipment == null)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
+            }
+            if (shipment.status == ShipmentStatus.Dispatched || shipment.status == ShipmentStatus.Delivered)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot anchor LC after shipment has been dispatched.");
+            }
+
+            var assignedBankId = shipment.ExportOrder?.advising_bank_id;
+            if (!assignedBankId.HasValue)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: no advising bank is assigned to this export order.");
+            }
+            var currentBank = await _bankRepository.GetByUserIdAsync(currentUser.id, asNoTracking: true);
+            if (currentBank == null || currentBank.id != assignedBankId.Value)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only the advising bank assigned to this export order can anchor its LC.");
+            }
+
+            string fileHash;
+            await using (var readStream = file.OpenReadStream())
+            {
+                if (file.Length < PdfMagicBytes.Length)
+                {
+                    return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "Invalid PDF file.");
+                }
+                var header = new byte[PdfMagicBytes.Length];
+                var read = await readStream.ReadAsync(header.AsMemory(0, header.Length));
+                if (read < header.Length || !header.SequenceEqual(PdfMagicBytes))
+                {
+                    return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "Only valid PDF files (%PDF-) are allowed.");
+                }
+                if (readStream.CanSeek)
+                {
+                    readStream.Position = 0;
+                    fileHash = Convert.ToHexStringLower(await SHA256.HashDataAsync(readStream));
+                }
+                else
+                {
+                    await using var hashStream = file.OpenReadStream();
+                    fileHash = Convert.ToHexStringLower(await SHA256.HashDataAsync(hashStream));
+                }
+            }
+
+            var currency = string.IsNullOrWhiteSpace(dto.lc_currency) ? "USD" : dto.lc_currency.Trim().ToUpperInvariant();
+            var docId = Guid.NewGuid();
+            var expiryUtc = DateTime.SpecifyKind(dto.lc_expiry_date.Value.Date, DateTimeKind.Utc);
+            var (canonicalJson, dataHash) = CanonicalJsonHasher.HashObject(new Dictionary<string, object?>
+            {
+                ["advisingBankBic"] = currentBank.swift_bic,
+                ["currency"] = currency,
+                ["expiryDate"] = expiryUtc.ToString("yyyy-MM-dd"),
+                ["fileHash"] = fileHash,
+                ["lcAmount"] = dto.lc_amount.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                ["lcNumber"] = lcNumber,
+                ["orderNumber"] = shipment.ExportOrder?.order_number ?? string.Empty,
+                ["partialShipmentAllowed"] = dto.partial_shipment_allowed,
+                ["shipmentId"] = shipment.id.ToString()
+            });
+
+            var relativePath = await _documentStorageService.SavePdfAsync(shipmentId, docId, file.OpenReadStream);
+            var now = DateTime.UtcNow;
+
+            var newDoc = new Document
+            {
+                id = docId,
+                shipment_id = shipmentId,
+                document_type = DocumentType.LC,
+                file_name = safeFileName,
+                file_path = relativePath,
+                file_hash = fileHash,
+                data_hash = dataHash,
+                canonical_data_json = canonicalJson,
+                uploaded_by = currentUser.id,
+                uploaded_at = now,
+                ledger_status = LedgerStatus.Pending,
+                attest_status = AttestStatus.Attested,
+                attested_by = currentUser.id,
+                attested_at = now,
+                precheck_status = PrecheckStatus.Passed,
+                system_data_matched = true,
+                requires_manual_review = false,
+                content_check_note = $"Bank-anchored LC {lcNumber} ({currency} {dto.lc_amount.Value:N2}, exp {expiryUtc:yyyy-MM-dd})."
+            };
+
+            shipment.lc_number = lcNumber;
+            shipment.lc_amount = dto.lc_amount.Value;
+            shipment.lc_currency = currency;
+            shipment.lc_expiry_date = expiryUtc;
+            shipment.lc_partial_shipment_allowed = dto.partial_shipment_allowed;
+            shipment.lc_anchored_by = currentUser.id;
+            shipment.lc_anchored_at = now;
+            shipment.lc_data_hash = dataHash;
+
+            try
+            {
+                await _documentRepository.SaveUploadedDocumentWithReplacementAsync(
+                    shipmentId,
+                    DocumentType.LC,
+                    newDoc,
+                    isPreLoadingDoc: true,
+                    isAnchoredLc: true);
+            }
+            catch
+            {
+                await _documentStorageService.DeleteIfExistsAsync(relativePath);
+                throw;
+            }
+
+            var anchorRes = await _ledgerService.AnchorLCAsync(newDoc.id, newDoc.shipment_id, newDoc.file_hash, dataHash, currentUser.id);
+            if (anchorRes.IsSuccess && !string.IsNullOrWhiteSpace(anchorRes.TxId))
+            {
+                newDoc.ledger_tx_id = anchorRes.TxId;
+                newDoc.attest_tx_id = anchorRes.TxId;
+                newDoc.ledger_status = LedgerStatus.Registered;
+                await _documentRepository.SaveChangesAsync();
+                await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.AnchorLC, newDoc.id);
+            }
+
+            return ServiceResult<DocumentDto>.Success(
+                _mapper.Map<DocumentDto>(newDoc),
+                ServiceStatusCodes.Created,
+                anchorRes.IsSuccess
+                    ? "LC terms and PDF anchored on Hyperledger Fabric ledger."
+                    : "LC anchored in SQL (queued for automatic ledger sync).");
+        }
+
+        public async Task<ServiceResult<List<DocumentDto>>> GetReviewQueueAsync()
+        {
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return ServiceResult<List<DocumentDto>>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+            }
+
+            Guid? bankId = null;
+            Guid? buyerId = null;
+            if (currentUser.role == UserRole.Bank)
+            {
+                bankId = await _buyerAccessService.GetLinkedBankIdAsync();
+            }
+            else if (currentUser.role == UserRole.Buyer)
+            {
+                buyerId = await _buyerAccessService.GetLinkedBuyerIdAsync();
+            }
+
+            var docs = await _documentRepository.GetReviewQueueAsync(currentUser.role, bankId, buyerId);
+            return ServiceResult<List<DocumentDto>>.Success(_mapper.Map<List<DocumentDto>>(docs));
+        }
+
+        public async Task<ServiceResult<DocumentDto>> WaiveDiscrepancyAsync(Guid documentId, WaiveDiscrepancyDto dto)
+        {
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+            }
+            if (currentUser.role != UserRole.Buyer)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only the buyer can waive document discrepancies.");
+            }
+            if (string.IsNullOrWhiteSpace(dto.note) || dto.note.Trim().Length < 5)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "Waiver note must be at least 5 characters.");
+            }
+
+            var doc = await _documentRepository.GetByIdForAttestAsync(documentId);
+            if (doc == null)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.NotFound, "Document not found.");
+            }
+            if (!await _buyerAccessService.CanCurrentUserAccessOrderAsync(doc.Shipment!.ExportOrder!))
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only waive discrepancies for your own orders.");
+            }
+            if (doc.is_replaced)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot waive a replaced document.");
+            }
+            if (doc.Shipment.status == ShipmentStatus.Dispatched || doc.Shipment.status == ShipmentStatus.Delivered)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot waive discrepancies after shipment dispatch.");
+            }
+            if (doc.precheck_status != PrecheckStatus.Failed)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "Only documents with a Failed pre-check discrepancy can be waived.");
+            }
+
+            doc.waived_by_buyer = true;
+            doc.waived_by_user_id = currentUser.id;
+            doc.waived_at = DateTime.UtcNow;
+            doc.waiver_note = dto.note.Trim();
+            await _documentRepository.SaveChangesAsync();
+
+            return ServiceResult<DocumentDto>.Success(_mapper.Map<DocumentDto>(doc), ServiceStatusCodes.Ok, "Discrepancy waived by buyer. Authority may now attest this document.");
         }
 
         public async Task<ServiceResult<List<DocumentDto>>> GetByShipmentAsync(Guid shipmentId)
@@ -306,11 +590,15 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot attest or reject documents after a shipment has been dispatched.");
             }
 
-            if (doc.document_type == DocumentType.LC)
+            // UCP 600 role alignment matching Chaincode v3.0:
+            // Bank (assigned advising bank): LC, CommercialInvoice, PackingList
+            // Admin (Port Authority): BillOfLading, CertificateOfOrigin
+            var bankAttestedDoc = doc.document_type is DocumentType.LC or DocumentType.CommercialInvoice or DocumentType.PackingList;
+            if (bankAttestedDoc)
             {
                 if (currentUser.role != UserRole.Bank)
                 {
-                    return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only Bank can attest or reject LC documents.");
+                    return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, $"Forbidden: only the assigned Bank can attest or reject {doc.document_type} documents.");
                 }
 
                 var assignedBankId = doc.Shipment.ExportOrder?.advising_bank_id;
@@ -322,13 +610,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 var currentBank = await _bankRepository.GetByUserIdAsync(currentUser.id, asNoTracking: true);
                 if (currentBank == null || currentBank.id != assignedBankId.Value)
                 {
-                    return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only the advising bank assigned to this export order can attest or reject its LC.");
+                    return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, $"Forbidden: only the advising bank assigned to this export order can attest or reject its {doc.document_type}.");
                 }
             }
-
-            if (doc.document_type != DocumentType.LC && currentUser.role != UserRole.Admin)
+            else if (currentUser.role != UserRole.Admin)
             {
-                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only Admin can attest or reject this document type.");
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, $"Forbidden: only Admin (Port Authority) can attest or reject {doc.document_type} documents.");
             }
 
             var decision = dto.decision.Value;
@@ -339,6 +626,10 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (decision == AttestStatus.Rejected && string.IsNullOrWhiteSpace(dto.reason))
             {
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "A rejection reason is required when rejecting a document.");
+            }
+            if (decision == AttestStatus.Attested && doc.precheck_status == PrecheckStatus.Failed && !doc.waived_by_buyer)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Document has unresolved pre-check discrepancies. Reject it or wait for a Buyer waiver before attesting.");
             }
             if (doc.attest_status == AttestStatus.Attested && decision == AttestStatus.Attested)
             {

@@ -29,9 +29,9 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
             if (order != null && (docType == DocumentType.LC || docType == DocumentType.CommercialInvoice))
             {
-                var expectedAmount = docType == DocumentType.CommercialInvoice && shipment.shipment_amount.HasValue
-                    ? shipment.shipment_amount.Value
-                    : order.total_amount;
+                var expectedAmount = docType == DocumentType.CommercialInvoice
+                    ? (shipment.shipment_amount ?? shipment.lc_amount ?? order.total_amount)
+                    : (shipment.lc_amount ?? order.total_amount);
 
                 if (!ContainsAmountExact(extractedText, expectedAmount))
                 {
@@ -51,7 +51,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 {
                     if (expiryDate.Date < DateTime.UtcNow.Date)
                     {
-                        return Fail($"LC rejected: expiry date {expiryDate:yyyy-MM-dd} is already in the past.");
+                        return Fail($"LC expiry date {expiryDate:yyyy-MM-dd} is already in the past.");
                     }
                 }
             }
@@ -77,7 +77,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             {
                 IsValid = true,
                 RequiresManualReview = false,
-                Note = "Automated PDF content cross-check passed."
+                Note = "Automated PDF content pre-check passed (SystemDataMatched — manual attestation still required)."
             };
         }
 
@@ -88,7 +88,6 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return false;
             }
 
-            // Token boundary prevents ORD-1 matching ORD-10 or BL-12 matching BL-123.
             var pattern = $@"(?<![A-Za-z0-9-]){Regex.Escape(token.Trim())}(?![A-Za-z0-9-])";
             return Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase);
         }
@@ -104,7 +103,6 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 .Distinct(StringComparer.Ordinal)
                 .Select(Regex.Escape);
 
-            // Digit boundary prevents 500.00 matching inside 1500.00 or 500.001.
             var decimalPattern = $@"(?<![\d.,])({string.Join('|', variants)})(?![\d])";
             if (Regex.IsMatch(text, decimalPattern))
             {
@@ -125,7 +123,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
         {
             IsValid = false,
             ErrorMessage = message,
-            RequiresManualReview = false
+            RequiresManualReview = true
         };
     }
 }

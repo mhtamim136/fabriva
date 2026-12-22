@@ -57,11 +57,60 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 .FirstOrDefaultAsync(d => d.id == documentId);
         }
 
+        public async Task<List<Document>> GetReviewQueueAsync(UserRole role, Guid? bankId, Guid? buyerId)
+        {
+            IQueryable<Document> query = _context.Documents
+                .AsNoTracking()
+                .Include(d => d.Shipment)
+                    .ThenInclude(s => s!.ExportOrder)
+                .Where(d => !d.is_replaced
+                    && d.Shipment != null
+                    && d.Shipment.status < ShipmentStatus.Dispatched);
+
+            if (role == UserRole.Bank)
+            {
+                if (!bankId.HasValue)
+                {
+                    return new List<Document>();
+                }
+                query = query.Where(d =>
+                    (d.document_type == DocumentType.CommercialInvoice || d.document_type == DocumentType.PackingList)
+                    && d.attest_status != AttestStatus.Attested
+                    && d.Shipment!.ExportOrder != null
+                    && d.Shipment.ExportOrder.advising_bank_id == bankId.Value);
+            }
+            else if (role == UserRole.Admin)
+            {
+                query = query.Where(d =>
+                    (d.document_type == DocumentType.BillOfLading || d.document_type == DocumentType.CertificateOfOrigin)
+                    && d.attest_status != AttestStatus.Attested);
+            }
+            else if (role == UserRole.Buyer)
+            {
+                if (!buyerId.HasValue)
+                {
+                    return new List<Document>();
+                }
+                query = query.Where(d =>
+                    d.precheck_status == PrecheckStatus.Failed
+                    && !d.waived_by_buyer
+                    && d.Shipment!.ExportOrder != null
+                    && d.Shipment.ExportOrder.buyer_id == buyerId.Value);
+            }
+            else
+            {
+                return new List<Document>();
+            }
+
+            return await query.OrderBy(d => d.uploaded_at).ToListAsync();
+        }
+
         public async Task<List<LedgerOutbox>> SaveUploadedDocumentWithReplacementAsync(
             Guid shipmentId,
             DocumentType docType,
             Document newDoc,
-            bool isPreLoadingDoc)
+            bool isPreLoadingDoc,
+            bool isAnchoredLc = false)
         {
             var createdOutbox = new List<LedgerOutbox>();
             var now = DateTime.UtcNow;
@@ -75,7 +124,6 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             {
                 existingActive.is_replaced = true;
                 existingActive.attest_status = AttestStatus.Superseded;
-                // Save replacement flag before inserting new active row due to filtered unique index
                 await _context.SaveChangesAsync();
 
                 var supersedeOutbox = new LedgerOutbox
@@ -134,6 +182,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             var checklistRow = await _context.ShipmentDocuments
                 .FirstOrDefaultAsync(sd => sd.shipment_id == shipmentId && sd.document_type == docType);
 
+            var targetChecklistStatus = isAnchoredLc ? ChecklistStatus.Attested : ChecklistStatus.Uploaded;
             if (checklistRow == null)
             {
                 checklistRow = new ShipmentDocument
@@ -141,7 +190,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                     id = Guid.NewGuid(),
                     shipment_id = shipmentId,
                     document_type = docType,
-                    status = ChecklistStatus.Uploaded,
+                    status = targetChecklistStatus,
                     document_id = newDoc.id
                 };
                 await _context.ShipmentDocuments.AddAsync(checklistRow);
@@ -149,14 +198,18 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             else
             {
                 checklistRow.document_id = newDoc.id;
-                checklistRow.status = ChecklistStatus.Uploaded;
+                checklistRow.status = targetChecklistStatus;
             }
 
-            var registerOutbox = new LedgerOutbox
+            var outboxEventType = isAnchoredLc
+                ? LedgerOutboxEventType.AnchorLC
+                : LedgerOutboxEventType.RegisterDocument;
+
+            var primaryOutbox = new LedgerOutbox
             {
                 id = Guid.NewGuid(),
                 aggregate_id = shipmentId,
-                event_type = LedgerOutboxEventType.RegisterDocument,
+                event_type = outboxEventType,
                 entity_id = newDoc.id,
                 payload_json = JsonSerializer.Serialize(new
                 {
@@ -172,8 +225,8 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 next_retry_at = now.AddSeconds(5),
                 created_at = now
             };
-            await _context.LedgerOutbox.AddAsync(registerOutbox);
-            createdOutbox.Add(registerOutbox);
+            await _context.LedgerOutbox.AddAsync(primaryOutbox);
+            createdOutbox.Add(primaryOutbox);
 
             await _context.SaveChangesAsync();
             await tx.CommitAsync();

@@ -143,6 +143,33 @@ namespace ExportDocTrackerPlatform.BLL.Services
         {
             switch (item.event_type)
             {
+                case LedgerOutboxEventType.AnchorLC:
+                {
+                    var doc = await _documentRepository.GetByIdWithAttestedByAsync(item.entity_id);
+                    if (doc == null || doc.is_replaced)
+                    {
+                        return (true, null);
+                    }
+
+                    if (doc.ledger_status == LedgerStatus.Registered && !string.IsNullOrWhiteSpace(doc.attest_tx_id))
+                    {
+                        return (true, null);
+                    }
+
+                    var res = await _ledgerService.AnchorLCAsync(
+                        doc.id, doc.shipment_id, doc.file_hash, doc.data_hash ?? string.Empty, doc.attested_by ?? doc.uploaded_by);
+                    if (res.IsSuccess && !string.IsNullOrWhiteSpace(res.TxId))
+                    {
+                        doc.ledger_tx_id = res.TxId;
+                        doc.attest_tx_id = res.TxId;
+                        doc.ledger_status = LedgerStatus.Registered;
+                        await _documentRepository.SaveChangesAsync();
+                        return (true, null);
+                    }
+
+                    return (false, res.Error);
+                }
+
                 case LedgerOutboxEventType.RegisterDocument:
                 {
                     var doc = await _documentRepository.GetByIdWithAttestedByAsync(item.entity_id);
