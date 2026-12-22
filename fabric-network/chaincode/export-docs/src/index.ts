@@ -7,10 +7,15 @@ interface DocumentLedgerRecord {
     documentType: string;
     hash: string;
     uploadedBy: string;
+    signerMsp?: string;
+    signerRole?: string;
+    signerId?: string;
     status: 'Registered' | 'Attested';
     attested: boolean;
     attestedBy: string | null;
     attestedRole: string | null;
+    attestedMsp?: string | null;
+    attestedSignerId?: string | null;
     attestedAt: string | null;
     registeredAt: string;
 }
@@ -19,15 +24,33 @@ interface ShipmentLedgerRecord {
     docType: 'shipment';
     shipmentId: string;
     status: string;
+    updatedByMsp?: string;
+    updatedByRole?: string;
+    updatedBySignerId?: string;
     updatedAt: string;
 }
 
-@Info({ title: 'ExportDocsContract', description: 'Private ledger contract for export document hashes, attestations, and shipment lifecycle' })
+@Info({ title: 'ExportDocsContract', description: 'Role-enforced private ledger contract for export document hashes, attestations, and shipment lifecycle' })
 export class ExportDocsContract extends Contract {
     private getTxIsoTimestamp(ctx: Context): string {
         const ts = ctx.stub.getTxTimestamp();
         const millis = Number(ts.seconds) * 1000 + Math.floor(ts.nanos / 1_000_000);
         return new Date(millis).toISOString();
+    }
+
+    private assertRoleIdentity(ctx: Context, expectedMsp: string, allowedRoles: string[], action: string): { mspId: string; roleAttr: string; signerId: string } {
+        const cid = ctx.clientIdentity;
+        const mspId = cid.getMSPID();
+        const roleAttr = cid.getAttributeValue('fabriva.role') || '';
+        const signerId = cid.getID();
+
+        if (mspId !== expectedMsp || !allowedRoles.includes(roleAttr)) {
+            throw new Error(
+                `Chaincode access denied for ${action}: expected MSP=${expectedMsp} and fabriva.role in [${allowedRoles.join(',')}], got MSP=${mspId}, fabriva.role=${roleAttr || 'none'}`
+            );
+        }
+
+        return { mspId, roleAttr, signerId };
     }
 
     @Transaction()
@@ -40,6 +63,8 @@ export class ExportDocsContract extends Contract {
         hash: string,
         uploadedBy: string
     ): Promise<string> {
+        const identity = this.assertRoleIdentity(ctx, 'Org1MSP', ['exporter'], 'RegisterDocument');
+
         const key = `doc:${documentId}`;
         const existingBytes = await ctx.stub.getState(key);
         if (existingBytes && existingBytes.length > 0) {
@@ -58,10 +83,15 @@ export class ExportDocsContract extends Contract {
             documentType,
             hash,
             uploadedBy,
+            signerMsp: identity.mspId,
+            signerRole: identity.roleAttr,
+            signerId: identity.signerId,
             status: 'Registered',
             attested: false,
             attestedBy: null,
             attestedRole: null,
+            attestedMsp: null,
+            attestedSignerId: null,
             attestedAt: null,
             registeredAt: this.getTxIsoTimestamp(ctx)
         };
@@ -90,9 +120,15 @@ export class ExportDocsContract extends Contract {
         }
 
         const record = JSON.parse(bytes.toString()) as DocumentLedgerRecord;
+        const identity = record.documentType === 'LC'
+            ? this.assertRoleIdentity(ctx, 'Org2MSP', ['bank'], 'AttestDocument(LC)')
+            : this.assertRoleIdentity(ctx, 'Org1MSP', ['admin'], `AttestDocument(${record.documentType})`);
+
         record.attested = true;
         record.attestedBy = attestedBy;
         record.attestedRole = role;
+        record.attestedMsp = identity.mspId;
+        record.attestedSignerId = identity.signerId;
         record.attestedAt = this.getTxIsoTimestamp(ctx);
         record.status = 'Attested';
 
@@ -135,11 +171,18 @@ export class ExportDocsContract extends Contract {
         shipmentId: string,
         status: string
     ): Promise<string> {
+        const identity = status === 'Delivered'
+            ? this.assertRoleIdentity(ctx, 'Org2MSP', ['buyer'], 'UpdateShipmentStatus(Delivered)')
+            : this.assertRoleIdentity(ctx, 'Org1MSP', ['exporter', 'admin'], `UpdateShipmentStatus(${status})`);
+
         const key = `shipment:${shipmentId}`;
         const record: ShipmentLedgerRecord = {
             docType: 'shipment',
             shipmentId,
             status,
+            updatedByMsp: identity.mspId,
+            updatedByRole: identity.roleAttr,
+            updatedBySignerId: identity.signerId,
             updatedAt: this.getTxIsoTimestamp(ctx)
         };
 

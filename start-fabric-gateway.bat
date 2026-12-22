@@ -104,6 +104,10 @@ if errorlevel 1 (
 
 :check_gateway_build
 echo.
+if not exist "%ROOT_DIR%\fabric-network\test-network\organizations\peerOrganizations\org2.example.com\users\Bank@org2.example.com\msp\signcerts\Bank@org2.example.com-cert.pem" (
+    echo Issuing role-attributed certificates for Exporter, PortAdmin, Bank, Buyer...
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT_DIR%\fabric-network\scripts\issue-role-certs.ps1"
+)
 echo [3/4] Checking Node.js Fabric Gateway build...
 if exist "%GATEWAY_DIR%\dist\index.js" goto gateway_ready
 

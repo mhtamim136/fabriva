@@ -4,9 +4,12 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-export interface DualOrgClients {
-    writeContract: Contract;   // Org1MSP (writes)
-    verifyContract: Contract;  // Org2MSP (reads)
+export interface RoleGatewayClients {
+    exporterContract: Contract; // Org1MSP (fabriva.role=exporter)
+    adminContract: Contract;    // Org1MSP (fabriva.role=admin)
+    bankContract: Contract;     // Org2MSP (fabriva.role=bank)
+    buyerContract: Contract;    // Org2MSP (fabriva.role=buyer)
+    verifyContract: Contract;   // Org2MSP read/verify
     close: () => void;
 }
 
@@ -22,16 +25,17 @@ async function getFirstFileInDir(dirPath: string): Promise<string> {
     return path.join(dirPath, files[0]);
 }
 
-async function createOrgGateway(options: {
+async function createRoleGateway(options: {
     mspId: string;
     orgDomain: string;
+    userLabel: string;
     peerHostAlias: string;
     peerEndpoint: string;
 }): Promise<{ gateway: Gateway; client: grpc.Client; contract: Contract }> {
     const orgDir = path.join(testNetworkDir, 'organizations', 'peerOrganizations', options.orgDomain);
     const tlsCertPath = path.join(orgDir, 'peers', options.peerHostAlias, 'tls', 'ca.crt');
-    const certDir = path.join(orgDir, 'users', `User1@${options.orgDomain}`, 'msp', 'signcerts');
-    const keyDir = path.join(orgDir, 'users', `User1@${options.orgDomain}`, 'msp', 'keystore');
+    const certDir = path.join(orgDir, 'users', options.userLabel, 'msp', 'signcerts');
+    const keyDir = path.join(orgDir, 'users', options.userLabel, 'msp', 'keystore');
 
     const [tlsRootCert, certPath, keyPath] = await Promise.all([
         fs.readFile(tlsCertPath),
@@ -73,37 +77,70 @@ async function createOrgGateway(options: {
     return { gateway, client, contract };
 }
 
-let cachedClients: DualOrgClients | null = null;
+let cachedClients: RoleGatewayClients | null = null;
 
-export async function getDualOrgClients(): Promise<DualOrgClients> {
+export function resetDualOrgClients(): void {
+    if (cachedClients) {
+        try {
+            cachedClients.close();
+        } catch {
+            // ignore close errors during reset
+        }
+        cachedClients = null;
+    }
+}
+
+export async function getDualOrgClients(): Promise<RoleGatewayClients> {
     if (cachedClients) {
         return cachedClients;
     }
 
-    const [org1, org2] = await Promise.all([
-        createOrgGateway({
+    const [exporter, admin, bank, buyer] = await Promise.all([
+        createRoleGateway({
             mspId: 'Org1MSP',
             orgDomain: 'org1.example.com',
+            userLabel: 'Exporter@org1.example.com',
             peerHostAlias: 'peer0.org1.example.com',
-            peerEndpoint: 'localhost:7051',
+            peerEndpoint: '127.0.0.1:7051',
         }),
-        createOrgGateway({
+        createRoleGateway({
+            mspId: 'Org1MSP',
+            orgDomain: 'org1.example.com',
+            userLabel: 'PortAdmin@org1.example.com',
+            peerHostAlias: 'peer0.org1.example.com',
+            peerEndpoint: '127.0.0.1:7051',
+        }),
+        createRoleGateway({
             mspId: 'Org2MSP',
             orgDomain: 'org2.example.com',
+            userLabel: 'Bank@org2.example.com',
             peerHostAlias: 'peer0.org2.example.com',
-            peerEndpoint: 'localhost:9051',
+            peerEndpoint: '127.0.0.1:9051',
+        }),
+        createRoleGateway({
+            mspId: 'Org2MSP',
+            orgDomain: 'org2.example.com',
+            userLabel: 'Buyer@org2.example.com',
+            peerHostAlias: 'peer0.org2.example.com',
+            peerEndpoint: '127.0.0.1:9051',
         }),
     ]);
 
     cachedClients = {
-        writeContract: org1.contract,
-        verifyContract: org2.contract,
+        exporterContract: exporter.contract,
+        adminContract: admin.contract,
+        bankContract: bank.contract,
+        buyerContract: buyer.contract,
+        verifyContract: buyer.contract,
         close: () => {
-            org1.gateway.close();
-            org1.client.close();
-            org2.gateway.close();
-            org2.client.close();
-            cachedClients = null;
+            exporter.gateway.close();
+            exporter.client.close();
+            admin.gateway.close();
+            admin.client.close();
+            bank.gateway.close();
+            bank.client.close();
+            buyer.gateway.close();
+            buyer.client.close();
         },
     };
 
