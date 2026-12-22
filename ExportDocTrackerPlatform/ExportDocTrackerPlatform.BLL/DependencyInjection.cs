@@ -23,6 +23,7 @@ namespace ExportDocTrackerPlatform.BLL
             services.AddScoped<IBankService, BankService>();
             services.AddScoped<IExportOrderService, ExportOrderService>();
             services.AddScoped<IDocumentService, DocumentService>();
+            services.AddScoped<IDocumentContentValidator, DocumentContentValidator>();
             services.AddScoped<ILedgerOutboxService, LedgerOutboxService>();
 
             return services;

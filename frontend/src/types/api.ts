@@ -176,6 +176,8 @@ export interface DocumentDto {
   attested_by: string | null;
   attested_at: string | null;
   is_replaced: boolean;
+  requires_manual_review?: boolean;
+  content_check_note?: string | null;
 }
 
 export interface VerifyDocumentResultDto {

@@ -107,7 +107,22 @@ export function DocumentSlotCard({
             <div className="flex flex-wrap items-center gap-2">
               <HashChip value={activeDoc.file_hash} label="SHA-256" />
               <StatusBadge value={activeDoc.ledger_status} />
+              {activeDoc.requires_manual_review && (
+                <StatusBadge value="Pending" label="Manual Review" />
+              )}
             </div>
+
+            {activeDoc.content_check_note && (
+              <div
+                className={`rounded border px-2 py-1 text-[11px] ${
+                  activeDoc.requires_manual_review
+                    ? 'border-amber-200 bg-amber-50 text-amber-800'
+                    : 'border-emerald-200 bg-emerald-50/60 text-emerald-800'
+                }`}
+              >
+                {activeDoc.content_check_note}
+              </div>
+            )}
 
             {(activeDoc.ledger_tx_id || activeDoc.attest_tx_id) && (
               <div className="flex flex-wrap gap-2 pt-0.5">

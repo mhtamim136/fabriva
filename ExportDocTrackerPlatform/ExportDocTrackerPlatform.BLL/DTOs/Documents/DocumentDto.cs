@@ -18,5 +18,7 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Documents
         public Guid? attested_by { get; set; }
         public DateTime? attested_at { get; set; }
         public bool is_replaced { get; set; }
+        public bool requires_manual_review { get; set; }
+        public string? content_check_note { get; set; }
     }
 }

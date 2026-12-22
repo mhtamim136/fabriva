@@ -21,6 +21,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
         private readonly ILedgerService _ledgerService;
         private readonly IDocumentStorageService _documentStorageService;
         private readonly ILedgerOutboxService _outboxService;
+        private readonly IPdfTextExtractor _pdfTextExtractor;
+        private readonly IDocumentContentValidator _contentValidator;
 
         public DocumentService(
             IDocumentRepository documentRepository,
@@ -31,7 +33,9 @@ namespace ExportDocTrackerPlatform.BLL.Services
             IBuyerAccessService buyerAccessService,
             ILedgerService ledgerService,
             IDocumentStorageService documentStorageService,
-            ILedgerOutboxService outboxService)
+            ILedgerOutboxService outboxService,
+            IPdfTextExtractor pdfTextExtractor,
+            IDocumentContentValidator contentValidator)
         {
             _documentRepository = documentRepository;
             _shipmentRepository = shipmentRepository;
@@ -42,6 +46,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
             _ledgerService = ledgerService;
             _documentStorageService = documentStorageService;
             _outboxService = outboxService;
+            _pdfTextExtractor = pdfTextExtractor;
+            _contentValidator = contentValidator;
         }
 
         public async Task<ServiceResult<DocumentDto>> UploadAsync(Guid shipmentId, UploadDocumentDto dto, string? rawDocumentType)
@@ -136,6 +142,13 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 }
             }
 
+            var extractedText = _pdfTextExtractor.ExtractNormalizedText(file.OpenReadStream);
+            var contentCheck = _contentValidator.Validate(docType, shipment, extractedText);
+            if (!contentCheck.IsValid)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, contentCheck.ErrorMessage ?? "PDF content check failed.");
+            }
+
             var docId = Guid.NewGuid();
             var relativePath = await _documentStorageService.SavePdfAsync(shipmentId, docId, file.OpenReadStream);
 
@@ -151,7 +164,9 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 uploaded_at = DateTime.UtcNow,
                 ledger_status = LedgerStatus.Pending,
                 attest_status = AttestStatus.Pending,
-                is_replaced = false
+                is_replaced = false,
+                requires_manual_review = contentCheck.RequiresManualReview,
+                content_check_note = contentCheck.Note
             };
 
             try

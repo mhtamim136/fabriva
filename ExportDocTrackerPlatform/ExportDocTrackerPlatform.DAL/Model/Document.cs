@@ -51,6 +51,11 @@ namespace ExportDocTrackerPlatform.DAL.Model
 
         public bool is_replaced { get; set; } = false;
 
+        public bool requires_manual_review { get; set; } = false;
+
+        [MaxLength(500)]
+        public string? content_check_note { get; set; }
+
         public ICollection<DocumentVerification> DocumentVerifications { get; set; } = new List<DocumentVerification>();
     }
 }

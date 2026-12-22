@@ -121,6 +121,10 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.Property<Guid?>("attested_by")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("content_check_note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("document_type")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -152,6 +156,9 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.Property<string>("ledger_tx_id")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("requires_manual_review")
+                        .HasColumnType("bit");
 
                     b.Property<Guid>("shipment_id")
                         .HasColumnType("uniqueidentifier");

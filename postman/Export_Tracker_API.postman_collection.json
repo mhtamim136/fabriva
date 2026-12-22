@@ -616,17 +616,46 @@
       "name": "6. Documents (Upload, Attest, Verify, Retry)",
       "item": [
         {
-          "name": "POST Upload LC (Exporter)",
+          "name": "POST Reject Mismatched LC PDF (Content Check -> 400)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Upload LC returns 201 on Fabric', () => {",
+                  "pm.test('Mismatched order PDF rejected -> 400', () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().message).to.include('mismatch');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "document_type", "value": "LC", "type": "text" },
+                { "key": "file", "type": "file", "src": "postman/01_LC_Letter_of_Credit.pdf" }
+              ]
+            },
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
+          }
+        },
+        {
+          "name": "POST Upload LC (Scanned PDF -> Manual Review 201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Upload LC returns 201 with manual review flag', () => {",
                   "    pm.response.to.have.status(201);",
                   "    const doc = pm.response.json().document;",
                   "    pm.expect(doc.file_hash).to.have.lengthOf(64);",
                   "    pm.expect(doc.file_path).to.be.undefined;",
+                  "    pm.expect(doc.requires_manual_review).to.be.true;",
                   "    pm.collectionVariables.set('doc_lc_id', doc.id);",
                   "    pm.collectionVariables.set('document_id', doc.id);",
                   "});"
@@ -641,7 +670,7 @@
               "mode": "formdata",
               "formdata": [
                 { "key": "document_type", "value": "LC", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/01_LC_Letter_of_Credit.pdf" }
+                { "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -682,7 +711,7 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "file", "type": "file", "src": "postman/01_LC_Letter_of_Credit.pdf" }
+                { "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }
               ]
             },
             "url": "{{base_url}}/api/documents/{{doc_lc_id}}/verify"
@@ -722,7 +751,7 @@
               "mode": "formdata",
               "formdata": [
                 { "key": "document_type", "value": "CommercialInvoice", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/02_Commercial_Invoice.pdf" }
+                { "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -748,7 +777,7 @@
               "mode": "formdata",
               "formdata": [
                 { "key": "document_type", "value": "PackingList", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/03_Packing_List.pdf" }
+                { "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -774,7 +803,7 @@
               "mode": "formdata",
               "formdata": [
                 { "key": "document_type", "value": "BillOfLading", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/04_Bill_of_Lading.pdf" }
+                { "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -800,7 +829,7 @@
               "mode": "formdata",
               "formdata": [
                 { "key": "document_type", "value": "CertificateOfOrigin", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/05_Certificate_of_Origin.pdf" }
+                { "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -1046,7 +1075,7 @@
             "method": "POST",
             "body": {
               "mode": "formdata",
-              "formdata": [{ "key": "file", "type": "file", "src": "postman/01_LC_Letter_of_Credit.pdf" }]
+              "formdata": [{ "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }]
             },
             "url": "{{base_url}}/api/documents/{{doc_lc_id}}/verify"
           }
@@ -1071,7 +1100,7 @@
             "method": "POST",
             "body": {
               "mode": "formdata",
-              "formdata": [{ "key": "file", "type": "file", "src": "postman/06_Commercial_Invoice_TAMPERED.pdf" }]
+              "formdata": [{ "key": "file", "type": "file", "src": "postman/sample-scanned-tampered.pdf" }]
             },
             "url": "{{base_url}}/api/documents/{{doc_inv_id}}/verify"
           }
