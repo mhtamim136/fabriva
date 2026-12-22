@@ -129,6 +129,8 @@ npx newman run postman/Export_Tracker_API.postman_collection.json
 | `Bank` | Nusrat Jahan | `nusrat.bank@gmail.com` | `Bank@123` | Letter of Credit (LC) attestation & verification |
 | `Buyer` | Erik Lindqvist | `erik.buyer@gmail.com` | `Buyer@123` | Document SHA-256 verification & delivery confirmation |
 
+> **Security Note:** These seeded credentials are strictly for local development and academic/demo evaluation. **Change all seeded account passwords (and rotate database connection strings in `appsettings.Development.json` / environment variables) before deploying to production.**
+
 ---
 
 ## Contributors
