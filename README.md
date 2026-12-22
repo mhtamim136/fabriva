@@ -26,11 +26,11 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 
 ## Key Capabilities
 
-* **Pre-Dispatch Compliance Gate:** Blocks shipment dispatch (`400 Bad Request` with exact missing documents) until all 5 required documents are `Attested`.
-* **Dual-Authority Attestation:** Issuing **Bank** attests the `Letter of Credit (LC)`; **Port Authority (`Admin`)** attests `Commercial Invoice`, `Packing List`, `Bill of Lading`, and `Certificate of Origin`.
-* **Tamper-Evident Verification:** Computes SHA-256 fingerprints on `%PDF-` uploads (up to 10 MB), preserves superseded revisions (`is_replaced = true`), and checks authenticity on demand (`Verified` / `NotAttested` / `Tampered`).
-* **Role-Scoped Isolation:** Session-authenticated `Exporter`, `Bank`, `Admin`, and `Buyer` workspaces where buyers strictly see only their own linked orders and consignments.
-* **Resilient Ledger Bridge:** Records checkpoints on Hyperledger Fabric (`exportchannel` / `export-docs`) with automatic SQL fallback (`Pending` / `retry-ledger`) if the blockchain node is offline.
+* **Two-Stage Loading & B/L Release Gate:** Enforces **Approve Loading** (`4` pre-loading documents attested) before vessel loading, and blocks final **Dispatch** until the post-loading `Bill of Lading` is attested (`400 Bad Request` with missing documents otherwise).
+* **Dual-Authority Attestation & Assigned Banks:** Designated advising **Bank** attests the assigned `Letter of Credit (LC)` (blocking unassigned banks with `403` and tracking manual SWIFT advisory boundaries); **Port Authority (`Admin`)** attests `Commercial Invoice`, `Packing List`, `Bill of Lading`, and `Certificate of Origin`.
+* **PDF Content Cross-Check & Tamper Detection:** Computes SHA-256 fingerprints on `%PDF-` uploads (up to 10 MB), cross-checks order numbers, amounts, vessel, and B/L numbers inside PDF text (flagging image/scanned PDFs for manual review), and verifies authenticity on demand (`Verified` / `NotAttested` / `Tampered`).
+* **Role-Attributed Fabric Ledger (`v2.0`):** Chaincode verifies both peer MSP and custom X.509 `fabriva.role` certificate attributes (`Org1MSP`: `exporter`/`admin`; `Org2MSP`: `bank`/`buyer`) with SQL `LedgerOutbox` auto-retry when the gateway is offline.
+* **Pluggable Storage & Container Deployment:** Supports `Local` disk or `S3`-compatible object storage (`RustFS` / S3 via `Storage:Provider`), session-based role isolation, and `/api/health` monitoring.
 
 ---
 
@@ -45,8 +45,8 @@ Every shipment automatically initializes a mandatory **5-document compliance che
                                                      ┌───────────────────────────────────┴────────────────────────┐
                                                      ▼                                                            ▼
                                      ┌───────────────────────────────┐                          ┌──────────────────────────────────┐
-                                     │   SQL Server (EF Code-First)  │                          │  Node.js Fabric Gateway (:5101)  │
-                                     │   8 Entities • AutoMapper     │                          │  Hyperledger Fabric v2.5 LTS     │
+                                     │   SQL Server & PDF Storage    │                          │  Node.js Fabric Gateway (:5101)  │
+                                     │ 10 Entities • Local / S3 PDF  │                          │  Fabric v2.5 + Role X.509 Certs  │
                                      └───────────────────────────────┘                          └──────────────────────────────────┘
 ```
 
@@ -54,11 +54,12 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 
 | Path | Description |
 | :--- | :--- |
-| `ExportDocTrackerPlatform/` | Strict 3-Tier `.NET 10` Web API solution (`API`, `BLL`, `DAL`), `31` endpoints, `8` models, `InitialCreate` migration |
+| `ExportDocTrackerPlatform/` | Strict 3-Tier `.NET 10` Web API solution (`API`, `BLL`, `DAL`), `37` endpoints, `10` entities, `4` EF Core migrations |
 | `frontend/` | React + TypeScript + Vite + Tailwind CSS v4 web application (`http://localhost:5173`) |
-| `fabric-network/` | Hyperledger Fabric `test-network` (`exportchannel`) & TypeScript chaincode (`chaincode/export-docs`) |
-| `fabric-gateway/` | Node.js Express Gateway (`http://127.0.0.1:5101`) using `Org1MSP` (write) & `Org2MSP` (verify/read) |
-| `postman/` | Runnable Postman collection (`43` items / `55` Newman HTTP calls) & sample test PDFs |
+| `fabric-network/` | Hyperledger Fabric `test-network` (`exportchannel`) & TypeScript chaincode `v2.0` (`chaincode/export-docs`) + role cert script |
+| `fabric-gateway/` | Node.js Express Gateway (`http://127.0.0.1:5101`) using role-attributed `Org1MSP` (`exporter`/`admin`) & `Org2MSP` (`bank`/`buyer`) identities |
+| `postman/` | Runnable Postman collection (`47` items across `8` folders / `60` Newman HTTP calls) & sample test PDFs |
+| `docker-compose.deploy.yml` | Self-hosted container stack (`frontend` Nginx + `api` + `s3` RustFS object storage, zero paid services) |
 | `docs/` | Project report & API documentation ([Notion](https://app.notion.com/p/FABRIVA-Project-Report-API-Documentation-1ce27674c90d83238132818d93e950f8?source=copy_link) • [PDF](docs/FABRIVA__Project_Report__API_Documentation.pdf)) |
 
 ---
@@ -108,6 +109,20 @@ npm run dev
 ```
 
 *(On Windows PowerShell where script execution policies restrict `npm`, use `npm.cmd`.)*
+
+### 4. Containerized Self-Hosted Deployment *(Optional — Zero Paid Services)*
+
+A ready-to-run Docker stack (`frontend` Nginx SPA + `.NET 10 API` + S3-compatible `RustFS` object storage) is provided without any paid cloud dependencies:
+
+```powershell
+Copy-Item .env.deploy.example .env.deploy
+# Edit .env.deploy with your SQL Server connection string & S3 credentials
+docker compose -f docker-compose.deploy.yml --env-file .env.deploy up --build -d
+```
+
+* Web UI & reverse-proxied API: `http://localhost:8080`
+* API Health Probe: `http://localhost:5000/api/health` (or `/health`)
+* To use local disk instead of S3 locally, leave `Storage:Provider` as `"Local"` in `appsettings.json`.
 
 ---
 

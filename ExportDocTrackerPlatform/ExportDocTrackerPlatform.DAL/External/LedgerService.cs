@@ -228,5 +228,23 @@ namespace ExportDocTrackerPlatform.DAL.External
                 };
             }
         }
+
+        public async Task<bool> CheckHealthAsync(CancellationToken cancellationToken = default)
+        {
+            if (!IsEnabled)
+            {
+                return false;
+            }
+
+            try
+            {
+                var response = await _httpClient.GetAsync("/health", cancellationToken);
+                return response.IsSuccessStatusCode;
+            }
+            catch
+            {
+                return false;
+            }
+        }
     }
 }

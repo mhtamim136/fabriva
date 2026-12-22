@@ -175,7 +175,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
             catch
             {
-                _documentStorageService.DeleteIfExists(relativePath);
+                await _documentStorageService.DeleteIfExistsAsync(relativePath);
                 throw;
             }
 
@@ -242,7 +242,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             var document = authResult.Data!;
-            var stream = _documentStorageService.OpenRead(document.file_path);
+            var stream = await _documentStorageService.OpenReadAsync(document.file_path);
             if (stream == null)
             {
                 return ServiceResult<DocumentFileDto>.Fail(ServiceStatusCodes.NotFound, "Document file not found.");

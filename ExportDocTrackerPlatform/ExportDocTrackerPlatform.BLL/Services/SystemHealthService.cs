@@ -1,0 +1,52 @@
+using ExportDocTrackerPlatform.BLL.DTOs;
+using ExportDocTrackerPlatform.DAL.Data;
+using ExportDocTrackerPlatform.DAL.External;
+
+namespace ExportDocTrackerPlatform.BLL.Services
+{
+    public class SystemHealthService : ISystemHealthService
+    {
+        private readonly IDatabaseHealthChecker _dbHealthChecker;
+        private readonly IDocumentStorageService _storageService;
+        private readonly ILedgerService _ledgerService;
+
+        public SystemHealthService(
+            IDatabaseHealthChecker dbHealthChecker,
+            IDocumentStorageService storageService,
+            ILedgerService ledgerService)
+        {
+            _dbHealthChecker = dbHealthChecker;
+            _storageService = storageService;
+            _ledgerService = ledgerService;
+        }
+
+        public async Task<ServiceResult<SystemHealthDto>> GetHealthAsync(CancellationToken cancellationToken = default)
+        {
+            var dbOk = await _dbHealthChecker.CanConnectAsync(cancellationToken);
+            var storageOk = await _storageService.IsHealthyAsync(cancellationToken);
+            var ledgerOk = await _ledgerService.CheckHealthAsync(cancellationToken);
+
+            var coreHealthy = dbOk && storageOk;
+            var overallStatus = !coreHealthy
+                ? "Unhealthy"
+                : (ledgerOk ? "Healthy" : "Degraded");
+
+            var dto = new SystemHealthDto
+            {
+                Status = overallStatus,
+                Database = dbOk ? "Healthy" : "Unhealthy",
+                Storage = new StorageHealthDto
+                {
+                    Provider = _storageService.ProviderName,
+                    Status = storageOk ? "Healthy" : "Unhealthy"
+                },
+                Ledger = ledgerOk ? "Healthy" : "Offline",
+                CheckedAtUtc = DateTime.UtcNow
+            };
+
+            return coreHealthy
+                ? ServiceResult<SystemHealthDto>.Success(dto, ServiceStatusCodes.Ok, "System health check completed.")
+                : ServiceResult<SystemHealthDto>.Success(dto, ServiceStatusCodes.ServiceUnavailable, "Core dependency unhealthy.");
+        }
+    }
+}

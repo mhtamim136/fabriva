@@ -1,0 +1,49 @@
+services:
+  s3:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-fabriva_s3_admin}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-ChangeThisS3Secret123!}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - s3_data:/data
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./ExportDocTrackerPlatform
+      dockerfile: Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: ${DB_CONNECTION_STRING}
+      Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:8080}
+      Ledger__Enabled: ${LEDGER_ENABLED:-true}
+      Ledger__GatewayUrl: ${LEDGER_GATEWAY_URL:-http://host.docker.internal:5101}
+      Storage__Provider: ${STORAGE_PROVIDER:-S3}
+      Storage__S3__ServiceUrl: ${S3_SERVICE_URL:-http://s3:9000}
+      Storage__S3__AccessKey: ${S3_ACCESS_KEY:-fabriva_s3_admin}
+      Storage__S3__SecretKey: ${S3_SECRET_KEY:-ChangeThisS3Secret123!}
+      Storage__S3__BucketName: ${S3_BUCKET_NAME:-fabriva-documents}
+      Storage__S3__ForcePathStyle: "true"
+    ports:
+      - "5000:5000"
+    depends_on:
+      - s3
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  s3_data:

@@ -36,5 +36,6 @@ namespace ExportDocTrackerPlatform.DAL.External
         Task<LedgerCallResult> UpdateShipmentStatusAsync(Guid shipmentId, ShipmentStatus status);
         Task<LedgerHistoryResult> GetShipmentHistoryAsync(Guid shipmentId);
         Task<LedgerHistoryResult> GetDocumentHistoryAsync(Guid documentId);
+        Task<bool> CheckHealthAsync(CancellationToken cancellationToken = default);
     }
 }

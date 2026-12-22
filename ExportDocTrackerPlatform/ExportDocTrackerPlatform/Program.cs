@@ -32,7 +32,17 @@ builder.Services.AddBusinessLogic(builder.Configuration.GetConnectionString("Def
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ISessionUserContext, HttpSessionUserContext>();
-builder.Services.AddScoped<IDocumentStorageService, LocalDocumentStorageService>();
+
+var storageProvider = builder.Configuration.GetValue<string>("Storage:Provider") ?? "Local";
+if (string.Equals(storageProvider, "S3", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddScoped<IDocumentStorageService, S3DocumentStorageService>();
+}
+else
+{
+    builder.Services.AddScoped<IDocumentStorageService, LocalDocumentStorageService>();
+}
+
 builder.Services.AddHostedService<LedgerOutboxWorker>();
 
 builder.Services.AddDistributedMemoryCache();

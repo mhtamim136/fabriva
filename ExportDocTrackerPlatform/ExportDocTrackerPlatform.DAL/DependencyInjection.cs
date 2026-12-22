@@ -1,3 +1,4 @@
+using ExportDocTrackerPlatform.DAL.Data;
 using ExportDocTrackerPlatform.DAL.EF;
 using ExportDocTrackerPlatform.DAL.External;
 using ExportDocTrackerPlatform.DAL.Model;
@@ -36,6 +37,7 @@ namespace ExportDocTrackerPlatform.DAL
             services.AddScoped<IDocumentRepository, DocumentRepository>();
             services.AddScoped<ILedgerOutboxRepository, LedgerOutboxRepository>();
             services.AddScoped<IPdfTextExtractor, PdfPigTextExtractor>();
+            services.AddScoped<IDatabaseHealthChecker, DatabaseHealthChecker>();
 
             return services;
         }

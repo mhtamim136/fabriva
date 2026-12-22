@@ -6,27 +6,126 @@
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "base_url", "value": "http://localhost:5000" },
-    { "key": "admin_user_id", "value": "202601a4-7e3b-4c91-9b20-8f4d1e2a0001" },
-    { "key": "exporter_user_id", "value": "202602b8-5d1f-4a73-8e42-7c9a3b5f0002" },
-    { "key": "buyer_user_id", "value": "202603c9-2a6e-4f18-a614-5d8e9c1b0003" },
-    { "key": "bank_user_id", "value": "202604d2-8f3c-4b57-9129-3a7f6e4d0004" },
-    { "key": "user_id", "value": "202601a4-7e3b-4c91-9b20-8f4d1e2a0001" },
-    { "key": "buyer_id", "value": "2026b1e7-4c9a-4d21-8356-9a2f7b1c0101" },
-    { "key": "order_id", "value": "2026e2f5-9a1b-4e83-b472-6c8d4a3e0201" },
-    { "key": "shipment_id", "value": "2026c3a8-6b4d-4f92-9581-4e7b2d9f0301" },
-    { "key": "demo_order_id", "value": "" },
-    { "key": "demo_shipment_id", "value": "" },
-    { "key": "document_id", "value": "" },
-    { "key": "doc_lc_id", "value": "" },
-    { "key": "doc_inv_id", "value": "" },
-    { "key": "doc_pl_id", "value": "" },
-    { "key": "doc_bl_id", "value": "" },
-    { "key": "doc_coo_id", "value": "" },
-    { "key": "created_user_id", "value": "" },
-    { "key": "created_buyer_id", "value": "" }
+    {
+      "key": "base_url",
+      "value": "http://localhost:5000"
+    },
+    {
+      "key": "admin_user_id",
+      "value": "202601a4-7e3b-4c91-9b20-8f4d1e2a0001"
+    },
+    {
+      "key": "exporter_user_id",
+      "value": "202602b8-5d1f-4a73-8e42-7c9a3b5f0002"
+    },
+    {
+      "key": "buyer_user_id",
+      "value": "202603c9-2a6e-4f18-a614-5d8e9c1b0003"
+    },
+    {
+      "key": "bank_user_id",
+      "value": "202604d2-8f3c-4b57-9129-3a7f6e4d0004"
+    },
+    {
+      "key": "user_id",
+      "value": "202601a4-7e3b-4c91-9b20-8f4d1e2a0001"
+    },
+    {
+      "key": "buyer_id",
+      "value": "2026b1e7-4c9a-4d21-8356-9a2f7b1c0101"
+    },
+    {
+      "key": "order_id",
+      "value": "2026e2f5-9a1b-4e83-b472-6c8d4a3e0201"
+    },
+    {
+      "key": "shipment_id",
+      "value": "2026c3a8-6b4d-4f92-9581-4e7b2d9f0301"
+    },
+    {
+      "key": "demo_order_id",
+      "value": ""
+    },
+    {
+      "key": "demo_shipment_id",
+      "value": ""
+    },
+    {
+      "key": "document_id",
+      "value": ""
+    },
+    {
+      "key": "doc_lc_id",
+      "value": ""
+    },
+    {
+      "key": "doc_inv_id",
+      "value": ""
+    },
+    {
+      "key": "doc_pl_id",
+      "value": ""
+    },
+    {
+      "key": "doc_bl_id",
+      "value": ""
+    },
+    {
+      "key": "doc_coo_id",
+      "value": ""
+    },
+    {
+      "key": "created_user_id",
+      "value": ""
+    },
+    {
+      "key": "created_buyer_id",
+      "value": ""
+    }
   ],
   "item": [
+    {
+      "name": "0. Health",
+      "item": [
+        {
+          "name": "GET System Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Health endpoint returns 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Database and storage are healthy\", function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.database).to.eql(\"Healthy\");",
+                  "    pm.expect(json.storage).to.be.an(\"object\");",
+                  "    pm.expect(json.storage.status).to.eql(\"Healthy\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
     {
       "name": "1. Auth",
       "item": [
@@ -50,7 +149,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"tariq.admin@gmail.com\",\n  \"password\": \"Admin@123\"\n}"
@@ -111,7 +215,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Postman Exporter {{$timestamp}}\",\n  \"email\": \"pm_exp_{{$timestamp}}_{{$randomInt}}@exporttracker.com\",\n  \"password\": \"Password@123\",\n  \"role\": \"Exporter\"\n}"
@@ -134,7 +243,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Bad Role\",\n  \"email\": \"badrole@exporttracker.com\",\n  \"password\": \"Password@123\",\n  \"role\": 99\n}"
@@ -253,7 +367,12 @@
           ],
           "request": {
             "method": "PUT",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Tariq Mahmud\",\n  \"first_name\": \"Tariq\",\n  \"last_name\": \"Mahmud\",\n  \"address\": \"Dhaka Port Authority, Bangladesh\"\n}"
@@ -276,7 +395,12 @@
           ],
           "request": {
             "method": "PUT",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"current_password\": \"WrongPass123\",\n  \"new_password\": \"Admin@999\"\n}"
@@ -319,7 +443,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"EuroStyle GmbH {{$randomInt}}\",\n  \"country\": \"Germany\",\n  \"email\": \"import_{{$timestamp}}@eurostyle.de\",\n  \"contact_person\": \"Lukas Weber\"\n}"
@@ -378,7 +507,12 @@
           ],
           "request": {
             "method": "PUT",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"EuroStyle GmbH Updated\",\n  \"country\": \"Germany\",\n  \"email\": \"import@eurostyle.de\",\n  \"contact_person\": \"Lukas Weber Updated\"\n}"
@@ -407,7 +541,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"order_number\": \"EXP-PM-{{$timestamp}}-{{$randomInt}}\",\n  \"buyer_id\": \"{{buyer_id}}\",\n  \"product_description\": \"Men's Cotton Polo Shirts\",\n  \"quantity\": 5000,\n  \"total_amount\": 35000.00\n}"
@@ -467,7 +606,12 @@
           ],
           "request": {
             "method": "PUT",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"product_description\": \"Men's Cotton Polo Shirts (In Production)\",\n  \"quantity\": 5000,\n  \"total_amount\": 35000.00,\n  \"status\": \"InProduction\"\n}"
@@ -498,7 +642,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"shipment_number\": \"SHP-PM-{{$timestamp}}-{{$randomInt}}\",\n  \"export_order_id\": \"{{demo_order_id}}\",\n  \"vessel\": \"MSC Chattogram Star\",\n  \"port_of_loading\": \"Chattogram\",\n  \"port_of_discharge\": \"Gothenburg\",\n  \"etd\": \"2026-12-20T00:00:00Z\"\n}"
@@ -558,7 +707,12 @@
           ],
           "request": {
             "method": "PUT",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"bl_number\": \"BL-PM-{{$timestamp}}-{{$randomInt}}\",\n  \"vessel\": \"MSC Bangladesh Express\",\n  \"port_of_loading\": \"Chattogram\",\n  \"port_of_discharge\": \"Gothenburg\",\n  \"etd\": \"2026-12-22T00:00:00Z\"\n}"
@@ -636,8 +790,16 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "document_type", "value": "LC", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/01_LC_Letter_of_Credit.pdf" }
+                {
+                  "key": "document_type",
+                  "value": "LC",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/01_LC_Letter_of_Credit.pdf"
+                }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -669,8 +831,16 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "document_type", "value": "LC", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }
+                {
+                  "key": "document_type",
+                  "value": "LC",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/sample-scanned.pdf"
+                }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -711,7 +881,11 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/sample-scanned.pdf"
+                }
               ]
             },
             "url": "{{base_url}}/api/documents/{{doc_lc_id}}/verify"
@@ -750,8 +924,16 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "document_type", "value": "CommercialInvoice", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }
+                {
+                  "key": "document_type",
+                  "value": "CommercialInvoice",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/sample-scanned.pdf"
+                }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -776,8 +958,16 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "document_type", "value": "PackingList", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }
+                {
+                  "key": "document_type",
+                  "value": "PackingList",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/sample-scanned.pdf"
+                }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -802,8 +992,16 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "document_type", "value": "BillOfLading", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }
+                {
+                  "key": "document_type",
+                  "value": "BillOfLading",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/sample-scanned.pdf"
+                }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -828,8 +1026,16 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "document_type", "value": "CertificateOfOrigin", "type": "text" },
-                { "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }
+                {
+                  "key": "document_type",
+                  "value": "CertificateOfOrigin",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/sample-scanned.pdf"
+                }
               ]
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
@@ -945,7 +1151,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"decision\": \"Attested\"\n}"
@@ -982,8 +1193,16 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"Attested\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Attested\"\n}"
+            },
             "url": "{{base_url}}/api/documents/{{doc_inv_id}}/attest"
           }
         },
@@ -993,15 +1212,25 @@
             {
               "listen": "test",
               "script": {
-                "exec": ["pm.test('Admin attested PackingList -> 200', () => pm.response.to.have.status(200));"],
+                "exec": [
+                  "pm.test('Admin attested PackingList -> 200', () => pm.response.to.have.status(200));"
+                ],
                 "type": "text/javascript"
               }
             }
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"Attested\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Attested\"\n}"
+            },
             "url": "{{base_url}}/api/documents/{{doc_pl_id}}/attest"
           }
         },
@@ -1011,15 +1240,25 @@
             {
               "listen": "test",
               "script": {
-                "exec": ["pm.test('Admin attested BillOfLading -> 200', () => pm.response.to.have.status(200));"],
+                "exec": [
+                  "pm.test('Admin attested BillOfLading -> 200', () => pm.response.to.have.status(200));"
+                ],
                 "type": "text/javascript"
               }
             }
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"Attested\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Attested\"\n}"
+            },
             "url": "{{base_url}}/api/documents/{{doc_bl_id}}/attest"
           }
         },
@@ -1029,15 +1268,25 @@
             {
               "listen": "test",
               "script": {
-                "exec": ["pm.test('Admin attested CertificateOfOrigin -> 200', () => pm.response.to.have.status(200));"],
+                "exec": [
+                  "pm.test('Admin attested CertificateOfOrigin -> 200', () => pm.response.to.have.status(200));"
+                ],
                 "type": "text/javascript"
               }
             }
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"Attested\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Attested\"\n}"
+            },
             "url": "{{base_url}}/api/documents/{{doc_coo_id}}/attest"
           }
         },
@@ -1075,7 +1324,13 @@
             "method": "POST",
             "body": {
               "mode": "formdata",
-              "formdata": [{ "key": "file", "type": "file", "src": "postman/sample-scanned.pdf" }]
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/sample-scanned.pdf"
+                }
+              ]
             },
             "url": "{{base_url}}/api/documents/{{doc_lc_id}}/verify"
           }
@@ -1100,7 +1355,13 @@
             "method": "POST",
             "body": {
               "mode": "formdata",
-              "formdata": [{ "key": "file", "type": "file", "src": "postman/sample-scanned-tampered.pdf" }]
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/sample-scanned-tampered.pdf"
+                }
+              ]
             },
             "url": "{{base_url}}/api/documents/{{doc_inv_id}}/verify"
           }
