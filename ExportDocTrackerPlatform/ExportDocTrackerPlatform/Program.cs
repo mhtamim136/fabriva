@@ -1,5 +1,6 @@
 using ExportDocTrackerPlatform.BLL;
 using ExportDocTrackerPlatform.BLL.Services;
+using ExportDocTrackerPlatform.Middleware;
 using ExportDocTrackerPlatform.Services;
 using System.Text.Json.Serialization;
 
@@ -11,6 +12,8 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false));
     });
 
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? ["http://localhost:5173"];
@@ -49,6 +52,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseExceptionHandler();
 app.UseCors("FrontendPolicy");
 app.UseSession();
 app.UseAuthorization();

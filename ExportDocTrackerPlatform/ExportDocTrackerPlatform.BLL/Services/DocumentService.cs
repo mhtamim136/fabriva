@@ -295,6 +295,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             var decision = dto.decision.Value;
+            if (doc.attest_status == AttestStatus.Attested && decision == AttestStatus.Attested)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Document has already been attested.");
+            }
+
             doc.attest_status = decision;
             doc.attested_by = currentUser.id;
             doc.attested_at = DateTime.UtcNow;
