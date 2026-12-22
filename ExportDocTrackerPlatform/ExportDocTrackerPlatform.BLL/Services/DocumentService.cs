@@ -400,7 +400,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             {
                 source = "Ledger";
                 hashMatches = string.Equals(ledgerVerify.Result, "MATCH", StringComparison.OrdinalIgnoreCase);
-                attested = ledgerVerify.Attested;
+                attested = ledgerVerify.Attested && doc.attest_status == AttestStatus.Attested;
                 attestedBy = ledgerVerify.AttestedBy;
                 ledgerResponse = ledgerVerify.RawResponse;
             }
