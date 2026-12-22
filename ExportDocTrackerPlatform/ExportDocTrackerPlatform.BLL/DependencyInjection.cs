@@ -21,6 +21,7 @@ namespace ExportDocTrackerPlatform.BLL
             services.AddScoped<IBuyerService, BuyerService>();
             services.AddScoped<IExportOrderService, ExportOrderService>();
             services.AddScoped<IDocumentService, DocumentService>();
+            services.AddScoped<ILedgerOutboxService, LedgerOutboxService>();
 
             return services;
         }

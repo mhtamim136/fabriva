@@ -59,4 +59,20 @@
         Tampered,
         NotAttested
     }
+
+    public enum LedgerOutboxEventType
+    {
+        RegisterDocument,
+        AttestDocument,
+        DispatchShipment,
+        DeliverShipment
+    }
+
+    public enum LedgerOutboxStatus
+    {
+        Pending,
+        Processing,
+        Completed,
+        Failed
+    }
 }

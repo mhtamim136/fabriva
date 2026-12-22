@@ -17,6 +17,7 @@ namespace ExportDocTrackerPlatform.DAL.EF
         public DbSet<Document> Documents { get; set; }
         public DbSet<ShipmentDocument> ShipmentDocuments { get; set; }
         public DbSet<DocumentVerification> DocumentVerifications { get; set; }
+        public DbSet<LedgerOutbox> LedgerOutbox { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -157,6 +158,19 @@ namespace ExportDocTrackerPlatform.DAL.EF
                     .WithMany(u => u.DocumentVerifications)
                     .HasForeignKey(dv => dv.verified_by)
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // LedgerOutbox
+            modelBuilder.Entity<LedgerOutbox>(entity =>
+            {
+                entity.Property(o => o.event_type)
+                    .HasConversion<string>()
+                    .HasMaxLength(30);
+                entity.Property(o => o.status)
+                    .HasConversion<string>()
+                    .HasMaxLength(30);
+
+                entity.HasIndex(o => new { o.status, o.next_retry_at });
             });
         }
     }

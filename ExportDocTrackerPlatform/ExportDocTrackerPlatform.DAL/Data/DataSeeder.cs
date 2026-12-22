@@ -3,6 +3,7 @@ using ExportDocTrackerPlatform.DAL.Model;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using System.Text.Json;
 
 namespace ExportDocTrackerPlatform.DAL.Data
 {
@@ -206,6 +207,79 @@ namespace ExportDocTrackerPlatform.DAL.Data
                     }
                 }
                 if (addedMissing)
+                {
+                    await context.SaveChangesAsync();
+                }
+            }
+
+            // Enqueue any existing pending ledger sync documents into LedgerOutbox
+            var pendingDocs = await context.Documents
+                .Include(d => d.AttestedByUser)
+                .Where(d => !d.is_replaced && (d.ledger_status != LedgerStatus.Registered || (d.attest_status == AttestStatus.Attested && d.attest_tx_id == null)))
+                .ToListAsync();
+
+            if (pendingDocs.Count > 0)
+            {
+                var activeOutbox = await context.LedgerOutbox
+                    .Where(o => o.status == LedgerOutboxStatus.Pending || o.status == LedgerOutboxStatus.Processing)
+                    .Select(o => new { o.event_type, o.entity_id })
+                    .ToListAsync();
+
+                var activeSet = activeOutbox.Select(x => (x.event_type, x.entity_id)).ToHashSet();
+                var now = DateTime.UtcNow;
+                var addedOutbox = false;
+
+                foreach (var doc in pendingDocs)
+                {
+                    if (doc.ledger_status != LedgerStatus.Registered
+                        && !activeSet.Contains((LedgerOutboxEventType.RegisterDocument, doc.id)))
+                    {
+                        context.LedgerOutbox.Add(new LedgerOutbox
+                        {
+                            id = Guid.NewGuid(),
+                            event_type = LedgerOutboxEventType.RegisterDocument,
+                            entity_id = doc.id,
+                            payload_json = JsonSerializer.Serialize(new
+                            {
+                                shipmentId = doc.shipment_id,
+                                documentType = doc.document_type.ToString(),
+                                fileHash = doc.file_hash,
+                                uploadedBy = doc.uploaded_by
+                            }),
+                            status = LedgerOutboxStatus.Pending,
+                            next_retry_at = now,
+                            created_at = now
+                        });
+                        addedOutbox = true;
+                    }
+
+                    if (doc.attest_status == AttestStatus.Attested
+                        && string.IsNullOrWhiteSpace(doc.attest_tx_id)
+                        && !activeSet.Contains((LedgerOutboxEventType.AttestDocument, doc.id)))
+                    {
+                        var issuerRole = doc.AttestedByUser?.role
+                            ?? (doc.document_type == DocumentType.LC ? UserRole.Bank : UserRole.Admin);
+                        var issuerId = doc.attested_by ?? doc.uploaded_by;
+
+                        context.LedgerOutbox.Add(new LedgerOutbox
+                        {
+                            id = Guid.NewGuid(),
+                            event_type = LedgerOutboxEventType.AttestDocument,
+                            entity_id = doc.id,
+                            payload_json = JsonSerializer.Serialize(new
+                            {
+                                attestedBy = issuerId,
+                                role = issuerRole.ToString()
+                            }),
+                            status = LedgerOutboxStatus.Pending,
+                            next_retry_at = now,
+                            created_at = now
+                        });
+                        addedOutbox = true;
+                    }
+                }
+
+                if (addedOutbox)
                 {
                     await context.SaveChangesAsync();
                 }

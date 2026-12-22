@@ -19,6 +19,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
         private readonly IBuyerAccessService _buyerAccessService;
         private readonly ILedgerService _ledgerService;
         private readonly IDocumentStorageService _documentStorageService;
+        private readonly ILedgerOutboxService _outboxService;
 
         public DocumentService(
             IDocumentRepository documentRepository,
@@ -27,7 +28,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
             ICurrentUserService currentUserService,
             IBuyerAccessService buyerAccessService,
             ILedgerService ledgerService,
-            IDocumentStorageService documentStorageService)
+            IDocumentStorageService documentStorageService,
+            ILedgerOutboxService outboxService)
         {
             _documentRepository = documentRepository;
             _shipmentRepository = shipmentRepository;
@@ -36,6 +38,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             _buyerAccessService = buyerAccessService;
             _ledgerService = ledgerService;
             _documentStorageService = documentStorageService;
+            _outboxService = outboxService;
         }
 
         public async Task<ServiceResult<DocumentDto>> UploadAsync(Guid shipmentId, UploadDocumentDto dto, string? rawDocumentType)
@@ -170,6 +173,10 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 newDoc.ledger_tx_id = ledgerRes.TxId;
                 newDoc.ledger_status = LedgerStatus.Registered;
                 await _documentRepository.SaveChangesAsync();
+            }
+            else
+            {
+                await _outboxService.EnqueueRegisterDocumentAsync(newDoc);
             }
 
             return ServiceResult<DocumentDto>.Success(
@@ -325,6 +332,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
                         doc.ledger_tx_id = regRes.TxId;
                         doc.ledger_status = LedgerStatus.Registered;
                         await _documentRepository.SaveChangesAsync();
+                        await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.RegisterDocument, doc.id);
+                    }
+                    else
+                    {
+                        await _outboxService.EnqueueRegisterDocumentAsync(doc);
                     }
                 }
 
@@ -339,12 +351,14 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     }
                     else
                     {
-                        message = "Document attested in SQL (ledger offline fallback: attest_tx_id pending retry-ledger).";
+                        await _outboxService.EnqueueAttestDocumentAsync(doc.id, currentUser.id, currentUser.role);
+                        message = "Document attested in SQL (queued for automatic ledger sync).";
                     }
                 }
                 else
                 {
-                    message = "Document attested in SQL (ledger offline fallback: pending retry-ledger).";
+                    await _outboxService.EnqueueAttestDocumentAsync(doc.id, currentUser.id, currentUser.role);
+                    message = "Document attested in SQL (queued for automatic ledger sync).";
                 }
             }
 
@@ -388,7 +402,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 computedHash = Convert.ToHexStringLower(hashBytes);
             }
 
-            var ledgerVerify = await _ledgerService.VerifyDocumentAsync(doc.id, computedHash);
+            LedgerVerifyResult? ledgerVerify = null;
+            if (doc.ledger_status == LedgerStatus.Registered)
+            {
+                ledgerVerify = await _ledgerService.VerifyDocumentAsync(doc.id, computedHash);
+            }
 
             bool hashMatches;
             bool attested;
@@ -396,12 +414,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
             string source;
             string? ledgerResponse;
 
-            if (ledgerVerify.IsSuccess)
+            if (ledgerVerify != null && ledgerVerify.IsSuccess)
             {
                 source = "Ledger";
                 hashMatches = string.Equals(ledgerVerify.Result, "MATCH", StringComparison.OrdinalIgnoreCase);
                 attested = ledgerVerify.Attested && doc.attest_status == AttestStatus.Attested;
-                attestedBy = ledgerVerify.AttestedBy;
+                attestedBy = attested ? ledgerVerify.AttestedBy : null;
                 ledgerResponse = ledgerVerify.RawResponse;
             }
             else
@@ -409,8 +427,10 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 source = "DatabaseFallback";
                 hashMatches = string.Equals(computedHash, doc.file_hash, StringComparison.Ordinal);
                 attested = doc.attest_status == AttestStatus.Attested;
-                attestedBy = doc.attested_by?.ToString();
-                ledgerResponse = $"FALLBACK ({ledgerVerify.Error ?? "Ledger unavailable"}): hash_matches={hashMatches}, attested={attested}";
+                attestedBy = attested ? doc.attested_by?.ToString() : null;
+                ledgerResponse = doc.ledger_status != LedgerStatus.Registered
+                    ? $"FALLBACK (Document not yet registered on ledger: {doc.ledger_status}): hash_matches={hashMatches}, attested={attested}"
+                    : $"FALLBACK ({ledgerVerify?.Error ?? "Ledger unavailable"}): hash_matches={hashMatches}, attested={attested}";
             }
 
             VerificationStatus status;
@@ -497,6 +517,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 doc.ledger_tx_id = regRes.TxId;
                 doc.ledger_status = LedgerStatus.Registered;
                 await _documentRepository.SaveChangesAsync();
+                await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.RegisterDocument, doc.id);
             }
 
             // Attest on ledger if SQL is already attested
@@ -516,6 +537,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
                 doc.attest_tx_id = attestRes.TxId;
                 await _documentRepository.SaveChangesAsync();
+                await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.AttestDocument, doc.id);
             }
 
             return ServiceResult<DocumentDto>.Success(

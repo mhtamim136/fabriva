@@ -1,0 +1,251 @@
+using ExportDocTrackerPlatform.DAL.External;
+using ExportDocTrackerPlatform.DAL.Model;
+using ExportDocTrackerPlatform.DAL.Repositories;
+using System.Text.Json;
+
+namespace ExportDocTrackerPlatform.BLL.Services
+{
+    public class LedgerOutboxService : ILedgerOutboxService
+    {
+        private readonly ILedgerOutboxRepository _outboxRepository;
+        private readonly IDocumentRepository _documentRepository;
+        private readonly ILedgerService _ledgerService;
+
+        public LedgerOutboxService(
+            ILedgerOutboxRepository outboxRepository,
+            IDocumentRepository documentRepository,
+            ILedgerService ledgerService)
+        {
+            _outboxRepository = outboxRepository;
+            _documentRepository = documentRepository;
+            _ledgerService = ledgerService;
+        }
+
+        public async Task EnqueueRegisterDocumentAsync(Document doc)
+        {
+            if (await _outboxRepository.HasActiveForEntityAsync(LedgerOutboxEventType.RegisterDocument, doc.id))
+            {
+                return;
+            }
+
+            var payload = JsonSerializer.Serialize(new
+            {
+                shipmentId = doc.shipment_id,
+                documentType = doc.document_type.ToString(),
+                fileHash = doc.file_hash,
+                uploadedBy = doc.uploaded_by
+            });
+
+            await AddEntryAsync(LedgerOutboxEventType.RegisterDocument, doc.id, payload);
+        }
+
+        public async Task EnqueueAttestDocumentAsync(Guid documentId, Guid attestedBy, UserRole role)
+        {
+            if (await _outboxRepository.HasActiveForEntityAsync(LedgerOutboxEventType.AttestDocument, documentId))
+            {
+                return;
+            }
+
+            var payload = JsonSerializer.Serialize(new
+            {
+                attestedBy,
+                role = role.ToString()
+            });
+
+            await AddEntryAsync(LedgerOutboxEventType.AttestDocument, documentId, payload);
+        }
+
+        public async Task EnqueueShipmentStatusAsync(Guid shipmentId, ShipmentStatus status)
+        {
+            var eventType = status == ShipmentStatus.Delivered
+                ? LedgerOutboxEventType.DeliverShipment
+                : LedgerOutboxEventType.DispatchShipment;
+
+            if (await _outboxRepository.HasActiveForEntityAsync(eventType, shipmentId))
+            {
+                return;
+            }
+
+            var payload = JsonSerializer.Serialize(new { status = status.ToString() });
+            await AddEntryAsync(eventType, shipmentId, payload);
+        }
+
+        public async Task MarkCompletedAsync(LedgerOutboxEventType eventType, Guid entityId)
+        {
+            await _outboxRepository.MarkCompletedForEntityAsync(eventType, entityId, DateTime.UtcNow);
+            await _outboxRepository.SaveChangesAsync();
+        }
+
+        public async Task<int> ProcessDueAsync(CancellationToken cancellationToken = default)
+        {
+            var dueItems = await _outboxRepository.GetDuePendingAsync(DateTime.UtcNow, batchSize: 10);
+            var processed = 0;
+
+            foreach (var item in dueItems)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                try
+                {
+                    var (succeeded, error) = await ProcessSingleAsync(item);
+                    if (succeeded)
+                    {
+                        item.status = LedgerOutboxStatus.Completed;
+                        item.completed_at = DateTime.UtcNow;
+                        item.last_error = null;
+                        processed++;
+                    }
+                    else
+                    {
+                        ApplyBackoff(item, error ?? "Ledger sync failed.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ApplyBackoff(item, ex.Message);
+                }
+
+                await _outboxRepository.SaveChangesAsync();
+            }
+
+            return processed;
+        }
+
+        private async Task<(bool Succeeded, string? Error)> ProcessSingleAsync(LedgerOutbox item)
+        {
+            switch (item.event_type)
+            {
+                case LedgerOutboxEventType.RegisterDocument:
+                {
+                    var doc = await _documentRepository.GetByIdWithAttestedByAsync(item.entity_id);
+                    if (doc == null || doc.is_replaced)
+                    {
+                        return (true, null);
+                    }
+
+                    if (doc.ledger_status == LedgerStatus.Registered && !string.IsNullOrWhiteSpace(doc.ledger_tx_id))
+                    {
+                        return (true, null);
+                    }
+
+                    var res = await _ledgerService.RegisterDocumentAsync(
+                        doc.id, doc.shipment_id, doc.document_type, doc.file_hash, doc.uploaded_by);
+
+                    if (res.IsSuccess && !string.IsNullOrWhiteSpace(res.TxId))
+                    {
+                        doc.ledger_tx_id = res.TxId;
+                        doc.ledger_status = LedgerStatus.Registered;
+                        await _documentRepository.SaveChangesAsync();
+                        return (true, null);
+                    }
+
+                    return (false, res.Error);
+                }
+
+                case LedgerOutboxEventType.AttestDocument:
+                {
+                    var doc = await _documentRepository.GetByIdWithAttestedByAsync(item.entity_id);
+                    if (doc == null || doc.is_replaced || doc.attest_status != AttestStatus.Attested)
+                    {
+                        return (true, null);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(doc.attest_tx_id))
+                    {
+                        return (true, null);
+                    }
+
+                    if (doc.ledger_status != LedgerStatus.Registered)
+                    {
+                        var regRes = await _ledgerService.RegisterDocumentAsync(
+                            doc.id, doc.shipment_id, doc.document_type, doc.file_hash, doc.uploaded_by);
+
+                        if (!regRes.IsSuccess || string.IsNullOrWhiteSpace(regRes.TxId))
+                        {
+                            return (false, regRes.Error ?? "Registration prerequisite failed.");
+                        }
+
+                        doc.ledger_tx_id = regRes.TxId;
+                        doc.ledger_status = LedgerStatus.Registered;
+                        await _documentRepository.SaveChangesAsync();
+                        await _outboxRepository.MarkCompletedForEntityAsync(
+                            LedgerOutboxEventType.RegisterDocument, doc.id, DateTime.UtcNow);
+                    }
+
+                    var issuerRole = doc.AttestedByUser?.role
+                        ?? (doc.document_type == DocumentType.LC ? UserRole.Bank : UserRole.Admin);
+                    var issuerId = doc.attested_by ?? doc.uploaded_by;
+
+                    var attestRes = await _ledgerService.AttestDocumentAsync(doc.id, issuerId, issuerRole);
+                    if (attestRes.IsSuccess && !string.IsNullOrWhiteSpace(attestRes.TxId))
+                    {
+                        doc.attest_tx_id = attestRes.TxId;
+                        await _documentRepository.SaveChangesAsync();
+                        return (true, null);
+                    }
+
+                    // If ledger already has attested state despite an error response, mark completed
+                    var check = await _ledgerService.VerifyDocumentAsync(doc.id, doc.file_hash);
+                    if (check.IsSuccess && check.Attested)
+                    {
+                        return (true, null);
+                    }
+
+                    return (false, attestRes.Error);
+                }
+
+                case LedgerOutboxEventType.DispatchShipment:
+                {
+                    var res = await _ledgerService.UpdateShipmentStatusAsync(item.entity_id, ShipmentStatus.Dispatched);
+                    return (res.IsSuccess, res.Error);
+                }
+
+                case LedgerOutboxEventType.DeliverShipment:
+                {
+                    var res = await _ledgerService.UpdateShipmentStatusAsync(item.entity_id, ShipmentStatus.Delivered);
+                    return (res.IsSuccess, res.Error);
+                }
+
+                default:
+                    return (true, null);
+            }
+        }
+
+        private async Task AddEntryAsync(LedgerOutboxEventType eventType, Guid entityId, string payloadJson)
+        {
+            var now = DateTime.UtcNow;
+            await _outboxRepository.AddAsync(new LedgerOutbox
+            {
+                id = Guid.NewGuid(),
+                event_type = eventType,
+                entity_id = entityId,
+                payload_json = payloadJson,
+                status = LedgerOutboxStatus.Pending,
+                retry_count = 0,
+                max_retries = 8,
+                next_retry_at = now.AddSeconds(5),
+                created_at = now
+            });
+            await _outboxRepository.SaveChangesAsync();
+        }
+
+        private static void ApplyBackoff(LedgerOutbox item, string error)
+        {
+            item.retry_count++;
+            item.last_error = error.Length > 950 ? error[..950] : error;
+
+            if (item.retry_count >= item.max_retries)
+            {
+                item.status = LedgerOutboxStatus.Failed;
+            }
+            else
+            {
+                var delaySeconds = Math.Min(300, 10 * (1 << Math.Min(item.retry_count - 1, 5)));
+                item.next_retry_at = DateTime.UtcNow.AddSeconds(delaySeconds);
+            }
+        }
+    }
+}

@@ -214,6 +214,56 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.ToTable("export_orders");
                 });
 
+            modelBuilder.Entity("ExportDocTrackerPlatform.DAL.Model.LedgerOutbox", b =>
+                {
+                    b.Property<Guid>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("completed_at")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("created_at")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("entity_id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("event_type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("last_error")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("max_retries")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("next_retry_at")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("payload_json")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<int>("retry_count")
+                        .HasColumnType("int");
+
+                    b.Property<string>("status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("id");
+
+                    b.HasIndex("status", "next_retry_at");
+
+                    b.ToTable("ledger_outbox");
+                });
+
             modelBuilder.Entity("ExportDocTrackerPlatform.DAL.Model.Shipment", b =>
                 {
                     b.Property<Guid>("id")

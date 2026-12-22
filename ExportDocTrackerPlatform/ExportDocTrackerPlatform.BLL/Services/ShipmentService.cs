@@ -15,6 +15,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
         private readonly ICurrentUserService _currentUserService;
         private readonly IBuyerAccessService _buyerAccessService;
         private readonly ILedgerService _ledgerService;
+        private readonly ILedgerOutboxService _outboxService;
 
         public ShipmentService(
             IShipmentRepository shipmentRepository,
@@ -22,7 +23,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
             IMapper mapper,
             ICurrentUserService currentUserService,
             IBuyerAccessService buyerAccessService,
-            ILedgerService ledgerService)
+            ILedgerService ledgerService,
+            ILedgerOutboxService outboxService)
         {
             _shipmentRepository = shipmentRepository;
             _exportOrderRepository = exportOrderRepository;
@@ -30,6 +32,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             _currentUserService = currentUserService;
             _buyerAccessService = buyerAccessService;
             _ledgerService = ledgerService;
+            _outboxService = outboxService;
         }
 
         public async Task<ServiceResult<ShipmentDto>> CreateAsync(CreateShipmentDto dto)
@@ -235,6 +238,10 @@ namespace ExportDocTrackerPlatform.BLL.Services
             await _shipmentRepository.SaveChangesAsync();
 
             var ledgerResult = await _ledgerService.UpdateShipmentStatusAsync(shipment.id, ShipmentStatus.Dispatched);
+            if (!ledgerResult.IsSuccess)
+            {
+                await _outboxService.EnqueueShipmentStatusAsync(shipment.id, ShipmentStatus.Dispatched);
+            }
 
             var successDto = new DispatchResultDto
             {
@@ -246,7 +253,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 ledger_tx_id = ledgerResult.TxId,
                 message = ledgerResult.IsSuccess
                     ? "Shipment dispatched and recorded on ledger."
-                    : "Shipment dispatched (ledger offline fallback: event not written to ledger).",
+                    : "Shipment dispatched (queued for automatic ledger sync).",
                 missing_documents = new List<MissingDocumentDto>()
             };
 
@@ -280,7 +287,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
             await _shipmentRepository.SaveChangesAsync();
 
-            await _ledgerService.UpdateShipmentStatusAsync(shipment.id, ShipmentStatus.Delivered);
+            var deliverLedger = await _ledgerService.UpdateShipmentStatusAsync(shipment.id, ShipmentStatus.Delivered);
+            if (!deliverLedger.IsSuccess)
+            {
+                await _outboxService.EnqueueShipmentStatusAsync(shipment.id, ShipmentStatus.Delivered);
+            }
 
             return ServiceResult<ShipmentDto>.Success(_mapper.Map<ShipmentDto>(shipment), ServiceStatusCodes.Ok, "Shipment marked as Delivered.");
         }
