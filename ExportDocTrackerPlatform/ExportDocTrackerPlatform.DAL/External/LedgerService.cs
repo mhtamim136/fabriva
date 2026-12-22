@@ -36,6 +36,20 @@ namespace ExportDocTrackerPlatform.DAL.External
             return PostForTxAsync("/ledger/documents", payload);
         }
 
+        public Task<LedgerCallResult> AnchorLCAsync(Guid documentId, Guid shipmentId, string fileHash, string dataHash, Guid anchoredBy)
+        {
+            var payload = new
+            {
+                documentId = documentId.ToString(),
+                shipmentId = shipmentId.ToString(),
+                hash = fileHash,
+                dataHash,
+                anchoredBy = anchoredBy.ToString()
+            };
+
+            return PostForTxAsync("/ledger/documents/anchor-lc", payload);
+        }
+
         public Task<LedgerCallResult> AttestDocumentAsync(Guid documentId, Guid attestedBy, UserRole role)
         {
             var payload = new

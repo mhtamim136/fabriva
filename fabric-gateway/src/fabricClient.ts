@@ -15,6 +15,8 @@ export interface RoleGatewayClients {
 
 const channelName = process.env.CHANNEL_NAME || 'exportchannel';
 const chaincodeName = process.env.CHAINCODE_NAME || 'export-docs';
+const org1PeerEndpoint = process.env.ORG1_PEER_ENDPOINT || '127.0.0.1:7051';
+const org2PeerEndpoint = process.env.ORG2_PEER_ENDPOINT || '127.0.0.1:9051';
 const testNetworkDir = path.resolve(process.cwd(), process.env.FABRIC_TEST_NETWORK_DIR || '../fabric-network/test-network');
 
 async function getFirstFileInDir(dirPath: string): Promise<string> {
@@ -101,28 +103,28 @@ export async function getDualOrgClients(): Promise<RoleGatewayClients> {
             orgDomain: 'org1.example.com',
             userLabel: 'Exporter@org1.example.com',
             peerHostAlias: 'peer0.org1.example.com',
-            peerEndpoint: '127.0.0.1:7051',
+            peerEndpoint: org1PeerEndpoint,
         }),
         createRoleGateway({
             mspId: 'Org1MSP',
             orgDomain: 'org1.example.com',
             userLabel: 'PortAdmin@org1.example.com',
             peerHostAlias: 'peer0.org1.example.com',
-            peerEndpoint: '127.0.0.1:7051',
+            peerEndpoint: org1PeerEndpoint,
         }),
         createRoleGateway({
             mspId: 'Org2MSP',
             orgDomain: 'org2.example.com',
             userLabel: 'Bank@org2.example.com',
             peerHostAlias: 'peer0.org2.example.com',
-            peerEndpoint: '127.0.0.1:9051',
+            peerEndpoint: org2PeerEndpoint,
         }),
         createRoleGateway({
             mspId: 'Org2MSP',
             orgDomain: 'org2.example.com',
             userLabel: 'Buyer@org2.example.com',
             peerHostAlias: 'peer0.org2.example.com',
-            peerEndpoint: '127.0.0.1:9051',
+            peerEndpoint: org2PeerEndpoint,
         }),
     ]);
 

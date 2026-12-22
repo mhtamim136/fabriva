@@ -35,8 +35,6 @@ function allowRoleOverride(requestedRole: unknown, defaultRole: string): string 
     return defaultRole;
 }
 
-router.use('/ledger', requireGatewayApiKey);
-
 function getParam(val: string | string[] | undefined): string {
     return Array.isArray(val) ? val[0] : (val || '');
 }
@@ -84,19 +82,51 @@ router.get('/health', async (_req: Request, res: Response) => {
     }
 });
 
-// Register document (Org1MSP, fabriva.role=exporter)
+router.use('/ledger', requireGatewayApiKey);
+
+// Bank anchors structured LC + PDF hash directly (Org2MSP, fabriva.role=bank)
+router.post('/ledger/documents/anchor-lc', async (req: Request, res: Response) => {
+    try {
+        const { documentId, shipmentId, hash, dataHash, anchoredBy, signerRole } = req.body ?? {};
+        if (!documentId || !shipmentId || !hash || !anchoredBy) {
+            res.status(400).json({ error: 'documentId, shipmentId, hash, anchoredBy are required' });
+            return;
+        }
+
+        const clients = await getDualOrgClients();
+        const contract = selectRoleContract(clients, allowRoleOverride(signerRole, 'Bank'));
+        const committed = await contract.submitAsync('AnchorLC', {
+            arguments: [String(documentId), String(shipmentId), String(hash), String(dataHash || ''), String(anchoredBy)],
+        });
+        const status = await committed.getStatus();
+        if (!status.successful) {
+            throw new Error(`Transaction ${committed.getTransactionId()} failed with code ${status.code}`);
+        }
+
+        const payload = JSON.parse(decoder.decode(committed.getResult()));
+        res.json({
+            txId: committed.getTransactionId(),
+            status: payload.status || 'Attested',
+        });
+    } catch (err) {
+        handleGatewayError(res, 'AnchorLC', err);
+    }
+});
+
+// Register document (Org1MSP exporter for non-LC; Org2MSP bank for LC)
 router.post('/ledger/documents', async (req: Request, res: Response) => {
     try {
-        const { documentId, shipmentId, documentType, hash, uploadedBy, signerRole } = req.body ?? {};
+        const { documentId, shipmentId, documentType, hash, dataHash, uploadedBy, signerRole } = req.body ?? {};
         if (!documentId || !shipmentId || !documentType || !hash || !uploadedBy) {
             res.status(400).json({ error: 'documentId, shipmentId, documentType, hash, uploadedBy are required' });
             return;
         }
 
+        const defaultRole = String(documentType) === 'LC' ? 'Bank' : 'Exporter';
         const clients = await getDualOrgClients();
-        const contract = selectRoleContract(clients, allowRoleOverride(signerRole, 'Exporter'));
+        const contract = selectRoleContract(clients, allowRoleOverride(signerRole, defaultRole));
         const committed = await contract.submitAsync('RegisterDocument', {
-            arguments: [String(documentId), String(shipmentId), String(documentType), String(hash), String(uploadedBy)],
+            arguments: [String(documentId), String(shipmentId), String(documentType), String(hash), String(uploadedBy), String(dataHash || '')],
         });
         const status = await committed.getStatus();
         if (!status.successful) {
@@ -113,7 +143,7 @@ router.post('/ledger/documents', async (req: Request, res: Response) => {
     }
 });
 
-// Attest document (Bank=Org2MSP role=bank for LC, Admin=Org1MSP role=admin for other docs)
+// Attest document (Bank=Org2MSP for LC/CI/PL; Admin=Org1MSP for BL/COO)
 router.post('/ledger/documents/:id/attest', async (req: Request, res: Response) => {
     try {
         const documentId = getParam(req.params.id);
@@ -140,6 +170,66 @@ router.post('/ledger/documents/:id/attest', async (req: Request, res: Response) 
         });
     } catch (err) {
         handleGatewayError(res, 'AttestDocument', err);
+    }
+});
+
+// Revoke/Reject document on ledger
+router.post('/ledger/documents/:id/revoke', async (req: Request, res: Response) => {
+    try {
+        const documentId = getParam(req.params.id);
+        const { revokedBy, role, reason, signerRole } = req.body ?? {};
+        if (!documentId || !revokedBy || !role) {
+            res.status(400).json({ error: 'documentId, revokedBy, role are required' });
+            return;
+        }
+
+        const clients = await getDualOrgClients();
+        const contract = selectRoleContract(clients, allowRoleOverride(signerRole, String(role)));
+        const committed = await contract.submitAsync('RevokeDocument', {
+            arguments: [documentId, String(revokedBy), String(role), String(reason || 'Revoked')],
+        });
+        const status = await committed.getStatus();
+        if (!status.successful) {
+            throw new Error(`Transaction ${committed.getTransactionId()} failed with code ${status.code}`);
+        }
+
+        const payload = JSON.parse(decoder.decode(committed.getResult()));
+        res.json({
+            txId: committed.getTransactionId(),
+            status: payload.status || 'Revoked',
+        });
+    } catch (err) {
+        handleGatewayError(res, 'RevokeDocument', err);
+    }
+});
+
+// Supersede replaced document on ledger
+router.post('/ledger/documents/:id/supersede', async (req: Request, res: Response) => {
+    try {
+        const documentId = getParam(req.params.id);
+        const { supersededByDocumentId, signerRole } = req.body ?? {};
+        if (!documentId) {
+            res.status(400).json({ error: 'documentId is required' });
+            return;
+        }
+
+        const clients = await getDualOrgClients();
+        const contract = selectRoleContract(clients, allowRoleOverride(signerRole, 'Exporter'));
+        const committed = await contract.submitAsync('SupersedeDocument', {
+            arguments: [documentId, String(supersededByDocumentId || '')],
+        });
+        const status = await committed.getStatus();
+        if (!status.successful) {
+            throw new Error(`Transaction ${committed.getTransactionId()} failed with code ${status.code}`);
+        }
+
+        const payload = JSON.parse(decoder.decode(committed.getResult()));
+        res.json({
+            txId: committed.getTransactionId(),
+            status: payload.status || 'Superseded',
+        });
+    } catch (err) {
+        handleGatewayError(res, 'SupersedeDocument', err);
     }
 });
 
@@ -172,6 +262,35 @@ router.get('/ledger/documents/:id/history', async (req: Request, res: Response) 
         res.json(history);
     } catch (err) {
         handleGatewayError(res, 'GetDocumentHistory', err);
+    }
+});
+
+// Reset shipment LoadingApproved -> Created on ledger
+router.post('/ledger/shipments/:id/reset-loading', async (req: Request, res: Response) => {
+    try {
+        const shipmentId = getParam(req.params.id);
+        const { reason, signerRole } = req.body ?? {};
+        if (!shipmentId) {
+            res.status(400).json({ error: 'shipmentId is required' });
+            return;
+        }
+
+        const clients = await getDualOrgClients();
+        const contract = selectRoleContract(clients, allowRoleOverride(signerRole, 'Admin'));
+        const committed = await contract.submitAsync('ResetShipmentLoadingApproval', {
+            arguments: [shipmentId, String(reason || 'Loading approval reset')],
+        });
+        const status = await committed.getStatus();
+        if (!status.successful) {
+            throw new Error(`Transaction ${committed.getTransactionId()} failed with code ${status.code}`);
+        }
+
+        res.json({
+            txId: committed.getTransactionId(),
+            status: 'Created',
+        });
+    } catch (err) {
+        handleGatewayError(res, 'ResetShipmentLoadingApproval', err);
     }
 });
 
