@@ -3,6 +3,7 @@ using ExportDocTrackerPlatform.BLL.Services;
 using ExportDocTrackerPlatform.DAL.Model;
 using ExportDocTrackerPlatform.Guard;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ExportDocTrackerPlatform.Controllers
 {
@@ -42,6 +43,7 @@ namespace ExportDocTrackerPlatform.Controllers
         }
 
         [HttpPost("login")]
+        [EnableRateLimiting("login")]
         public async Task<IActionResult> Login([FromBody] LoginDto dto)
         {
             var result = await _authService.LoginAsync(dto);

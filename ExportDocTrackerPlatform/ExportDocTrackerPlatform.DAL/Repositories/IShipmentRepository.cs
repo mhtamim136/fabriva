@@ -4,7 +4,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
 {
     public interface IShipmentRepository
     {
-        Task<List<Shipment>> GetShipmentsWithOrderAndChecklistAsync(Guid? buyerIdFilter = null);
+        Task<List<Shipment>> GetShipmentsWithOrderAndChecklistAsync(Guid? buyerIdFilter = null, Guid? exporterUserIdFilter = null, Guid? advisingBankIdFilter = null);
         Task<Shipment?> GetByIdWithDetailsAsync(
             Guid id,
             bool includeActiveDocs = false,

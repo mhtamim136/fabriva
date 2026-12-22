@@ -22,10 +22,16 @@ if (fs.existsSync(envFile)) {
 
 const app = express();
 const port = Number(process.env.PORT || 3001);
+const host = process.env.GATEWAY_HOST || '127.0.0.1';
+
+if (process.env.NODE_ENV === 'production' && !process.env.GATEWAY_API_KEY) {
+    console.error('FATAL: GATEWAY_API_KEY must be set in production.');
+    process.exit(1);
+}
 
 app.use(express.json());
 app.use(routes);
 
-app.listen(port, '127.0.0.1', () => {
-    console.log(`Fabric Node Gateway listening on http://127.0.0.1:${port}`);
+app.listen(port, host, () => {
+    console.log(`Fabric Node Gateway listening on http://${host}:${port}`);
 });

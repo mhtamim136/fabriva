@@ -20,11 +20,30 @@ namespace ExportDocTrackerPlatform.DAL.Data
         public static readonly Guid NordicOrderId = Guid.Parse("2026e2f5-9a1b-4e83-b472-6c8d4a3e0201");
         public static readonly Guid NordicShipmentId = Guid.Parse("2026c3a8-6b4d-4f92-9581-4e7b2d9f0301");
 
-        public static async Task SeedAsync(IServiceProvider serviceProvider)
+        public static async Task SeedAsync(IServiceProvider serviceProvider, bool allowDemoAccounts = false)
         {
             using var scope = serviceProvider.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
+
+            if (!allowDemoAccounts)
+            {
+                // Production mode: never seed hardcoded demo passwords. Only backfill legacy ownership if users exist.
+                var defaultExporterExists = await context.Users.AnyAsync(u => u.id == ExporterUserId);
+                if (defaultExporterExists)
+                {
+                    var unowned = await context.ExportOrders.Where(o => o.exporter_user_id == null).ToListAsync();
+                    if (unowned.Count > 0)
+                    {
+                        foreach (var o in unowned)
+                        {
+                            o.exporter_user_id = ExporterUserId;
+                        }
+                        await context.SaveChangesAsync();
+                    }
+                }
+                return;
+            }
 
             var seedUsers = new (Guid UserId, Guid ProfileId, string Name, string Email, string Password, UserRole Role, string FirstName, string LastName, string Address)[]
             {
@@ -274,6 +293,19 @@ namespace ExportDocTrackerPlatform.DAL.Data
                 {
                     await context.SaveChangesAsync();
                 }
+            }
+
+            // Backfill legacy orders missing exporter ownership
+            var legacyUnownedOrders = await context.ExportOrders
+                .Where(o => o.exporter_user_id == null)
+                .ToListAsync();
+            if (legacyUnownedOrders.Count > 0)
+            {
+                foreach (var legacyOrder in legacyUnownedOrders)
+                {
+                    legacyOrder.exporter_user_id = ExporterUserId;
+                }
+                await context.SaveChangesAsync();
             }
 
             // Enqueue any existing pending ledger sync documents into LedgerOutbox

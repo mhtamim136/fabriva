@@ -34,7 +34,7 @@ namespace ExportDocTrackerPlatform.Controllers
         }
 
         [HttpGet]
-        [SessionAuthorizer(UserRole.Exporter, UserRole.Buyer, UserRole.Admin)]
+        [SessionAuthorizer(UserRole.Exporter, UserRole.Buyer, UserRole.Bank, UserRole.Admin)]
         public async Task<IActionResult> GetAll()
         {
             var result = await _exportOrderService.GetAllAsync();
@@ -47,7 +47,7 @@ namespace ExportDocTrackerPlatform.Controllers
         }
 
         [HttpGet("{id}")]
-        [SessionAuthorizer(UserRole.Exporter, UserRole.Buyer, UserRole.Admin)]
+        [SessionAuthorizer(UserRole.Exporter, UserRole.Buyer, UserRole.Bank, UserRole.Admin)]
         public async Task<IActionResult> GetById(Guid id)
         {
             var result = await _exportOrderService.GetByIdAsync(id);

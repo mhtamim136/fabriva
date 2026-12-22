@@ -53,6 +53,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.NotFound, "Export order not found.");
             }
 
+            if (!await _buyerAccessService.CanCurrentUserMutateOrderAsync(order))
+            {
+                return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only create shipments for your own export orders.");
+            }
+
             if (order.status == OrderStatus.Delivered)
             {
                 return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot create a shipment for an export order that is already Delivered.");
@@ -106,6 +111,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             Guid? buyerFilter = null;
+            Guid? exporterFilter = null;
+            Guid? bankFilter = null;
             if (currentUser.role == UserRole.Buyer)
             {
                 var linkedBuyerId = await _buyerAccessService.GetLinkedBuyerIdAsync();
@@ -116,8 +123,22 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
                 buyerFilter = linkedBuyerId.Value;
             }
+            else if (currentUser.role == UserRole.Exporter)
+            {
+                exporterFilter = currentUser.id;
+            }
+            else if (currentUser.role == UserRole.Bank)
+            {
+                var linkedBankId = await _buyerAccessService.GetLinkedBankIdAsync();
+                if (!linkedBankId.HasValue)
+                {
+                    return ServiceResult<List<ShipmentDto>>.Success(new List<ShipmentDto>());
+                }
 
-            var shipments = await _shipmentRepository.GetShipmentsWithOrderAndChecklistAsync(buyerFilter);
+                bankFilter = linkedBankId.Value;
+            }
+
+            var shipments = await _shipmentRepository.GetShipmentsWithOrderAndChecklistAsync(buyerFilter, exporterFilter, bankFilter);
             return ServiceResult<List<ShipmentDto>>.Success(_mapper.Map<List<ShipmentDto>>(shipments));
         }
 
@@ -129,9 +150,9 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
             }
 
-            if (!await _buyerAccessService.CanCurrentUserAccessBuyerAsync(shipment.ExportOrder!.buyer_id))
+            if (!await _buyerAccessService.CanCurrentUserAccessOrderAsync(shipment.ExportOrder!))
             {
-                return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only view your own shipments.");
+                return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you do not have access to this shipment.");
             }
 
             return ServiceResult<ShipmentDto>.Success(_mapper.Map<ShipmentDto>(shipment));
@@ -148,6 +169,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (shipment == null)
             {
                 return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
+            }
+
+            if (!await _buyerAccessService.CanCurrentUserMutateOrderAsync(shipment.ExportOrder!))
+            {
+                return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only update your own shipments.");
             }
 
             if (shipment.status == ShipmentStatus.Dispatched || shipment.status == ShipmentStatus.Delivered)
@@ -195,6 +221,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (shipment == null)
             {
                 return ServiceResult<ApproveLoadingResultDto>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
+            }
+
+            if (!await _buyerAccessService.CanCurrentUserMutateOrderAsync(shipment.ExportOrder!))
+            {
+                return ServiceResult<ApproveLoadingResultDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only approve loading for your own shipments.");
             }
 
             if (shipment.status != ShipmentStatus.Created)
@@ -263,6 +294,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (shipment == null)
             {
                 return ServiceResult<DispatchResultDto>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
+            }
+
+            if (!await _buyerAccessService.CanCurrentUserMutateOrderAsync(shipment.ExportOrder!))
+            {
+                return ServiceResult<DispatchResultDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only dispatch your own shipments.");
             }
 
             if (shipment.status == ShipmentStatus.Dispatched || shipment.status == ShipmentStatus.Delivered)
@@ -420,9 +456,9 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<ShipmentHistoryDto>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
             }
 
-            if (!await _buyerAccessService.CanCurrentUserAccessBuyerAsync(shipment.ExportOrder!.buyer_id))
+            if (!await _buyerAccessService.CanCurrentUserAccessOrderAsync(shipment.ExportOrder!))
             {
-                return ServiceResult<ShipmentHistoryDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only view history for your own shipments.");
+                return ServiceResult<ShipmentHistoryDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you do not have access to this shipment history.");
             }
 
             var fallbackEvents = new List<ShipmentHistoryEventDto>();

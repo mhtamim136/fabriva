@@ -98,6 +98,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
             }
 
+            if (!await _buyerAccessService.CanCurrentUserMutateOrderAsync(shipment.ExportOrder!))
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only upload documents for your own shipments.");
+            }
+
             if (shipment.status == ShipmentStatus.Dispatched || shipment.status == ShipmentStatus.Delivered)
             {
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot upload or replace documents after a shipment has been dispatched.");
@@ -213,9 +218,9 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<List<DocumentDto>>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
             }
 
-            if (!await _buyerAccessService.CanCurrentUserAccessBuyerAsync(shipment.ExportOrder!.buyer_id))
+            if (!await _buyerAccessService.CanCurrentUserAccessOrderAsync(shipment.ExportOrder!))
             {
-                return ServiceResult<List<DocumentDto>>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only view documents for your own shipments.");
+                return ServiceResult<List<DocumentDto>>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you do not have access to documents for this shipment.");
             }
 
             var docs = await _documentRepository.GetByShipmentIdOrderedAsync(shipmentId);
@@ -263,9 +268,9 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<Document>.Fail(ServiceStatusCodes.NotFound, "Document not found.");
             }
 
-            if (!await _buyerAccessService.CanCurrentUserAccessBuyerAsync(document.Shipment!.ExportOrder!.buyer_id))
+            if (!await _buyerAccessService.CanCurrentUserAccessOrderAsync(document.Shipment!.ExportOrder!))
             {
-                return ServiceResult<Document>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only view your own documents.");
+                return ServiceResult<Document>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you do not have access to this document.");
             }
 
             return ServiceResult<Document>.Success(document);
@@ -292,6 +297,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.NotFound, "Document not found.");
             }
 
+            if (doc.Shipment?.ExportOrder != null && !await _buyerAccessService.CanCurrentUserMutateOrderAsync(doc.Shipment.ExportOrder))
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only retry ledger sync for your own shipments.");
+            }
+
             if (doc.is_replaced)
             {
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot attest a replaced document. Please attest the latest active document.");
@@ -310,13 +320,15 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 }
 
                 var assignedBankId = doc.Shipment.ExportOrder?.advising_bank_id;
-                if (assignedBankId.HasValue)
+                if (!assignedBankId.HasValue)
                 {
-                    var currentBank = await _bankRepository.GetByUserIdAsync(currentUser.id, asNoTracking: true);
-                    if (currentBank == null || currentBank.id != assignedBankId.Value)
-                    {
-                        return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only the advising bank assigned to this export order can attest or reject its LC.");
-                    }
+                    return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: no advising bank is assigned to this export order.");
+                }
+
+                var currentBank = await _bankRepository.GetByUserIdAsync(currentUser.id, asNoTracking: true);
+                if (currentBank == null || currentBank.id != assignedBankId.Value)
+                {
+                    return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only the advising bank assigned to this export order can attest or reject its LC.");
                 }
             }
 
@@ -426,9 +438,9 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<VerifyDocumentResultDto>.Fail(ServiceStatusCodes.NotFound, "Document not found.");
             }
 
-            if (!await _buyerAccessService.CanCurrentUserAccessBuyerAsync(doc.Shipment!.ExportOrder!.buyer_id))
+            if (!await _buyerAccessService.CanCurrentUserAccessOrderAsync(doc.Shipment!.ExportOrder!))
             {
-                return ServiceResult<VerifyDocumentResultDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only verify documents for your own shipments.");
+                return ServiceResult<VerifyDocumentResultDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you do not have access to verify this document.");
             }
 
             string computedHash;
@@ -526,6 +538,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (doc == null)
             {
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.NotFound, "Document not found.");
+            }
+
+            if (doc.Shipment?.ExportOrder != null && !await _buyerAccessService.CanCurrentUserMutateOrderAsync(doc.Shipment.ExportOrder))
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only retry ledger sync for your own shipments.");
             }
 
             if (doc.is_replaced)

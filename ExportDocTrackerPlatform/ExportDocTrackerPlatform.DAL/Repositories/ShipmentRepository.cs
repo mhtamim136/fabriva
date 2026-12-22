@@ -13,7 +13,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             _context = context;
         }
 
-        public async Task<List<Shipment>> GetShipmentsWithOrderAndChecklistAsync(Guid? buyerIdFilter = null)
+        public async Task<List<Shipment>> GetShipmentsWithOrderAndChecklistAsync(Guid? buyerIdFilter = null, Guid? exporterUserIdFilter = null, Guid? advisingBankIdFilter = null)
         {
             IQueryable<Shipment> query = _context.Shipments
                 .AsNoTracking()
@@ -24,6 +24,14 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             if (buyerIdFilter.HasValue)
             {
                 query = query.Where(s => s.ExportOrder != null && s.ExportOrder.buyer_id == buyerIdFilter.Value);
+            }
+            if (exporterUserIdFilter.HasValue)
+            {
+                query = query.Where(s => s.ExportOrder != null && s.ExportOrder.exporter_user_id == exporterUserIdFilter.Value);
+            }
+            if (advisingBankIdFilter.HasValue)
+            {
+                query = query.Where(s => s.ExportOrder != null && s.ExportOrder.advising_bank_id == advisingBankIdFilter.Value);
             }
 
             return await query

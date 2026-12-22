@@ -18,7 +18,7 @@ namespace ExportDocTrackerPlatform.Controllers
         }
 
         [HttpPost]
-        [SessionAuthorizer(UserRole.Exporter, UserRole.Admin)]
+        [SessionAuthorizer(UserRole.Admin)]
         public async Task<IActionResult> Create([FromBody] CreateBankDto dto)
         {
             var result = await _bankService.CreateAsync(dto);
@@ -55,7 +55,7 @@ namespace ExportDocTrackerPlatform.Controllers
         }
 
         [HttpPut("{id}")]
-        [SessionAuthorizer(UserRole.Exporter, UserRole.Admin)]
+        [SessionAuthorizer(UserRole.Admin)]
         public async Task<IActionResult> Update(Guid id, [FromBody] UpdateBankDto dto)
         {
             var result = await _bankService.UpdateAsync(id, dto);

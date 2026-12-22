@@ -17,6 +17,10 @@ namespace ExportDocTrackerPlatform.DAL.Model
 
         public Buyer? Buyer { get; set; }
 
+        public Guid? exporter_user_id { get; set; }
+
+        public User? ExporterUser { get; set; }
+
         public Guid? advising_bank_id { get; set; }
 
         public Bank? AdvisingBank { get; set; }

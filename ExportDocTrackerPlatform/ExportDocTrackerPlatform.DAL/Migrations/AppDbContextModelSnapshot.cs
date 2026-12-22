@@ -231,6 +231,9 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.Property<Guid>("buyer_id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("exporter_user_id")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("issuing_bank_name")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
@@ -268,6 +271,8 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.HasIndex("advising_bank_id");
 
                     b.HasIndex("buyer_id");
+
+                    b.HasIndex("exporter_user_id");
 
                     b.HasIndex("order_number")
                         .IsUnique();
@@ -554,9 +559,16 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ExportDocTrackerPlatform.DAL.Model.User", "ExporterUser")
+                        .WithMany()
+                        .HasForeignKey("exporter_user_id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("AdvisingBank");
 
                     b.Navigation("Buyer");
+
+                    b.Navigation("ExporterUser");
                 });
 
             modelBuilder.Entity("ExportDocTrackerPlatform.DAL.Model.Shipment", b =>

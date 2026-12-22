@@ -1,9 +1,41 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { Contract } from '@hyperledger/fabric-gateway';
+import * as crypto from 'node:crypto';
 import { getDualOrgClients, resetDualOrgClients, RoleGatewayClients } from './fabricClient';
 
 const router = Router();
 const decoder = new TextDecoder();
+
+function requireGatewayApiKey(req: Request, res: Response, next: NextFunction): void {
+    const expectedKey = process.env.GATEWAY_API_KEY;
+    if (!expectedKey) {
+        if (process.env.NODE_ENV === 'production') {
+            res.status(503).json({ error: 'Gateway API key is not configured.' });
+            return;
+        }
+        next();
+        return;
+    }
+
+    const providedKey = String(req.header('X-Gateway-Key') || '');
+    const expectedBuf = Buffer.from(expectedKey, 'utf8');
+    const providedBuf = Buffer.from(providedKey, 'utf8');
+    if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+        res.status(401).json({ error: 'Unauthorized: invalid or missing X-Gateway-Key.' });
+        return;
+    }
+
+    next();
+}
+
+function allowRoleOverride(requestedRole: unknown, defaultRole: string): string {
+    if (requestedRole && process.env.ALLOW_SIGNER_ROLE_OVERRIDE === 'true') {
+        return String(requestedRole);
+    }
+    return defaultRole;
+}
+
+router.use('/ledger', requireGatewayApiKey);
 
 function getParam(val: string | string[] | undefined): string {
     return Array.isArray(val) ? val[0] : (val || '');
@@ -62,7 +94,7 @@ router.post('/ledger/documents', async (req: Request, res: Response) => {
         }
 
         const clients = await getDualOrgClients();
-        const contract = selectRoleContract(clients, String(signerRole || 'Exporter'));
+        const contract = selectRoleContract(clients, allowRoleOverride(signerRole, 'Exporter'));
         const committed = await contract.submitAsync('RegisterDocument', {
             arguments: [String(documentId), String(shipmentId), String(documentType), String(hash), String(uploadedBy)],
         });
@@ -92,7 +124,7 @@ router.post('/ledger/documents/:id/attest', async (req: Request, res: Response) 
         }
 
         const clients = await getDualOrgClients();
-        const contract = selectRoleContract(clients, String(signerRole || role));
+        const contract = selectRoleContract(clients, allowRoleOverride(signerRole, String(role)));
         const committed = await contract.submitAsync('AttestDocument', {
             arguments: [documentId, String(attestedBy), String(role)],
         });
@@ -153,7 +185,7 @@ router.post('/ledger/shipments/:id/status', async (req: Request, res: Response) 
             return;
         }
 
-        const inferredRole = String(signerRole || (shipmentStatus === 'Delivered' ? 'Buyer' : 'Exporter'));
+        const inferredRole = allowRoleOverride(signerRole, shipmentStatus === 'Delivered' ? 'Buyer' : 'Exporter');
         const clients = await getDualOrgClients();
         const contract = selectRoleContract(clients, inferredRole);
         const committed = await contract.submitAsync('UpdateShipmentStatus', {

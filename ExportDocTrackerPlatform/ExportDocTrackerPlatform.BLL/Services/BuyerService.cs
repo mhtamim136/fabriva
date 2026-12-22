@@ -9,12 +9,18 @@ namespace ExportDocTrackerPlatform.BLL.Services
     {
         private readonly IBuyerRepository _buyerRepository;
         private readonly IUserRepository _userRepository;
+        private readonly ICurrentUserService _currentUserService;
         private readonly IMapper _mapper;
 
-        public BuyerService(IBuyerRepository buyerRepository, IUserRepository userRepository, IMapper mapper)
+        public BuyerService(
+            IBuyerRepository buyerRepository,
+            IUserRepository userRepository,
+            ICurrentUserService currentUserService,
+            IMapper mapper)
         {
             _buyerRepository = buyerRepository;
             _userRepository = userRepository;
+            _currentUserService = currentUserService;
             _mapper = mapper;
         }
 
@@ -29,6 +35,16 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (normalizedCountry.Length < 2)
             {
                 return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.BadRequest, "Country must be at least 2 non-whitespace characters.");
+            }
+
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+            }
+            if (dto.user_id.HasValue && currentUser.role != UserRole.Admin)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only Admin can link a login user to a buyer.");
             }
 
             var userValidation = await ValidateLinkedUserAsync(dto.user_id, excludeBuyerId: null);
@@ -84,6 +100,16 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (normalizedCountry.Length < 2)
             {
                 return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.BadRequest, "Country must be at least 2 non-whitespace characters.");
+            }
+
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+            }
+            if (dto.user_id != buyer.user_id && currentUser.role != UserRole.Admin)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only Admin can change or remove a buyer's linked login user.");
             }
 
             var userValidation = await ValidateLinkedUserAsync(dto.user_id, excludeBuyerId: id);

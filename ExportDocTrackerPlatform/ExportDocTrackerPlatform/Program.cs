@@ -3,6 +3,8 @@ using ExportDocTrackerPlatform.BLL.Services;
 using ExportDocTrackerPlatform.Middleware;
 using ExportDocTrackerPlatform.Services;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -45,6 +47,21 @@ else
 
 builder.Services.AddHostedService<LedgerOutboxWorker>();
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
+
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddSession(options =>
 {
@@ -64,10 +81,13 @@ if (app.Environment.IsDevelopment())
 
 app.UseExceptionHandler();
 app.UseCors("FrontendPolicy");
+app.UseRateLimiter();
 app.UseSession();
 app.UseAuthorization();
 app.MapControllers();
 
-await app.Services.SeedDatabaseAsync();
+var allowDemoSeed = app.Environment.IsDevelopment()
+    || builder.Configuration.GetValue("Seed:AllowDemoAccounts", false);
+await app.Services.SeedDatabaseAsync(allowDemoSeed);
 
 app.Run();

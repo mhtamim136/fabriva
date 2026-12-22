@@ -30,6 +30,13 @@ namespace ExportDocTrackerPlatform.DAL
                 var baseUrl = configuration.GetValue<string>("Ledger:GatewayUrl") ?? "http://localhost:5101";
                 client.BaseAddress = new Uri(baseUrl);
                 client.Timeout = TimeSpan.FromSeconds(5);
+
+                var apiKey = configuration.GetValue<string>("Ledger:ApiKey");
+                if (!string.IsNullOrWhiteSpace(apiKey))
+                {
+                    client.DefaultRequestHeaders.Remove("X-Gateway-Key");
+                    client.DefaultRequestHeaders.Add("X-Gateway-Key", apiKey);
+                }
             });
             services.AddScoped<IBuyerRepository, BuyerRepository>();
             services.AddScoped<IBankRepository, BankRepository>();

@@ -36,6 +36,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
         public async Task<ServiceResult<ExportOrderDto>> CreateAsync(CreateExportOrderDto dto)
         {
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+            }
+
             var normalizedOrderNumber = dto.order_number.Trim();
             var normalizedDescription = dto.product_description.Trim();
 
@@ -107,6 +113,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
             var order = _mapper.Map<ExportOrder>(dto);
             order.id = Guid.NewGuid();
+            order.exporter_user_id = currentUser.id;
             order.order_number = normalizedOrderNumber;
             order.product_description = normalizedDescription;
             order.advising_bank_id = advisingBank?.id;
@@ -132,6 +139,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             Guid? buyerFilter = null;
+            Guid? exporterFilter = null;
+            Guid? bankFilter = null;
             if (currentUser.role == UserRole.Buyer)
             {
                 var linkedBuyerId = await _buyerAccessService.GetLinkedBuyerIdAsync();
@@ -142,8 +151,22 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
                 buyerFilter = linkedBuyerId.Value;
             }
+            else if (currentUser.role == UserRole.Exporter)
+            {
+                exporterFilter = currentUser.id;
+            }
+            else if (currentUser.role == UserRole.Bank)
+            {
+                var linkedBankId = await _buyerAccessService.GetLinkedBankIdAsync();
+                if (!linkedBankId.HasValue)
+                {
+                    return ServiceResult<List<ExportOrderDto>>.Success(new List<ExportOrderDto>());
+                }
 
-            var orders = await _exportOrderRepository.GetOrdersWithBuyerAsync(buyerFilter);
+                bankFilter = linkedBankId.Value;
+            }
+
+            var orders = await _exportOrderRepository.GetOrdersWithBuyerAsync(buyerFilter, exporterFilter, bankFilter);
             return ServiceResult<List<ExportOrderDto>>.Success(_mapper.Map<List<ExportOrderDto>>(orders));
         }
 
@@ -155,9 +178,9 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.NotFound, "Export order not found.");
             }
 
-            if (!await _buyerAccessService.CanCurrentUserAccessBuyerAsync(order.buyer_id))
+            if (!await _buyerAccessService.CanCurrentUserAccessOrderAsync(order))
             {
-                return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only view your own orders.");
+                return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you do not have access to this export order.");
             }
 
             return ServiceResult<ExportOrderDto>.Success(_mapper.Map<ExportOrderDto>(order));
@@ -169,6 +192,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (order == null)
             {
                 return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.NotFound, "Export order not found.");
+            }
+
+            if (!await _buyerAccessService.CanCurrentUserMutateOrderAsync(order))
+            {
+                return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only update your own export orders.");
             }
 
             if (order.status is OrderStatus.Shipped or OrderStatus.Delivered)

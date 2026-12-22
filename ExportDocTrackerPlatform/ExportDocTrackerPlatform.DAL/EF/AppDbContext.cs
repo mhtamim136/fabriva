@@ -91,6 +91,11 @@ namespace ExportDocTrackerPlatform.DAL.EF
                     .WithMany(b => b.AdvisedOrders)
                     .HasForeignKey(o => o.advising_bank_id)
                     .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(o => o.ExporterUser)
+                    .WithMany()
+                    .HasForeignKey(o => o.exporter_user_id)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             // ExportOrder - Shipment (1:N)
