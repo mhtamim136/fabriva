@@ -1,5 +1,6 @@
 using AutoMapper;
 using ExportDocTrackerPlatform.BLL.DTOs.Orders;
+using ExportDocTrackerPlatform.DAL.Data;
 using ExportDocTrackerPlatform.DAL.Model;
 using ExportDocTrackerPlatform.DAL.Repositories;
 
@@ -9,6 +10,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
     {
         private readonly IExportOrderRepository _exportOrderRepository;
         private readonly IBuyerRepository _buyerRepository;
+        private readonly IBankRepository _bankRepository;
+        private readonly ISwiftAdvisoryService _swiftService;
         private readonly IMapper _mapper;
         private readonly ICurrentUserService _currentUserService;
         private readonly IBuyerAccessService _buyerAccessService;
@@ -16,12 +19,16 @@ namespace ExportDocTrackerPlatform.BLL.Services
         public ExportOrderService(
             IExportOrderRepository exportOrderRepository,
             IBuyerRepository buyerRepository,
+            IBankRepository bankRepository,
+            ISwiftAdvisoryService swiftService,
             IMapper mapper,
             ICurrentUserService currentUserService,
             IBuyerAccessService buyerAccessService)
         {
             _exportOrderRepository = exportOrderRepository;
             _buyerRepository = buyerRepository;
+            _bankRepository = bankRepository;
+            _swiftService = swiftService;
             _mapper = mapper;
             _currentUserService = currentUserService;
             _buyerAccessService = buyerAccessService;
@@ -64,10 +71,47 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.Conflict, "An export order with this order number already exists.");
             }
 
+            Bank? advisingBank = null;
+            if (dto.advising_bank_id.HasValue)
+            {
+                if (dto.advising_bank_id.Value == Guid.Empty)
+                {
+                    return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.BadRequest, "Invalid advising_bank_id.");
+                }
+
+                advisingBank = await _bankRepository.GetByIdAsync(dto.advising_bank_id.Value, asNoTracking: true);
+                if (advisingBank == null)
+                {
+                    return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.NotFound, "Advising bank not found.");
+                }
+
+                if (advisingBank.bank_type != BankType.AdvisingDomestic)
+                {
+                    return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.BadRequest, "Assigned advising bank must have bank_type AdvisingDomestic.");
+                }
+            }
+            else
+            {
+                advisingBank = await _bankRepository.GetByIdAsync(DataSeeder.DomesticBankId, asNoTracking: true);
+            }
+
+            string? normalizedIssuingBic = null;
+            if (!string.IsNullOrWhiteSpace(dto.issuing_swift_bic))
+            {
+                normalizedIssuingBic = _swiftService.NormalizeBic(dto.issuing_swift_bic);
+                if (!_swiftService.IsValidBicFormat(normalizedIssuingBic))
+                {
+                    return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.BadRequest, "Invalid issuing_swift_bic format (expected 8 or 11 characters).");
+                }
+            }
+
             var order = _mapper.Map<ExportOrder>(dto);
             order.id = Guid.NewGuid();
             order.order_number = normalizedOrderNumber;
             order.product_description = normalizedDescription;
+            order.advising_bank_id = advisingBank?.id;
+            order.issuing_bank_name = string.IsNullOrWhiteSpace(dto.issuing_bank_name) ? null : dto.issuing_bank_name.Trim();
+            order.issuing_swift_bic = normalizedIssuingBic;
             order.order_date = dto.order_date ?? DateTime.UtcNow;
             order.status = OrderStatus.Pending;
 
@@ -75,6 +119,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             await _exportOrderRepository.SaveChangesAsync();
 
             order.Buyer = buyer;
+            order.AdvisingBank = advisingBank;
             return ServiceResult<ExportOrderDto>.Success(_mapper.Map<ExportOrderDto>(order), ServiceStatusCodes.Created, "Export order created successfully.");
         }
 

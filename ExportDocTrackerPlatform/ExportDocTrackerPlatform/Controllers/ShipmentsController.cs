@@ -72,6 +72,24 @@ namespace ExportDocTrackerPlatform.Controllers
             return Ok(new { message = result.Message, shipment = result.Data });
         }
 
+        [HttpPut("{id}/approve-loading")]
+        [SessionAuthorizer(UserRole.Exporter, UserRole.Admin)]
+        public async Task<IActionResult> ApproveLoading(Guid id)
+        {
+            var result = await _shipmentService.ApproveLoadingAsync(id);
+            if (!result.IsSuccess)
+            {
+                if (result.Data != null)
+                {
+                    return StatusCode(result.StatusCode, result.Data);
+                }
+
+                return StatusCode(result.StatusCode, new { message = result.Message });
+            }
+
+            return Ok(result.Data);
+        }
+
         [HttpPut("{id}/dispatch")]
         [SessionAuthorizer(UserRole.Exporter)]
         public async Task<IActionResult> Dispatch(Guid id)

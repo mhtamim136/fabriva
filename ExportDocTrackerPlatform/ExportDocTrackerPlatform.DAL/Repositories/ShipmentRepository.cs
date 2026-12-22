@@ -18,6 +18,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             IQueryable<Shipment> query = _context.Shipments
                 .AsNoTracking()
                 .Include(s => s.ExportOrder)
+                    .ThenInclude(o => o!.AdvisingBank)
                 .Include(s => s.ShipmentDocuments);
 
             if (buyerIdFilter.HasValue)
@@ -38,6 +39,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         {
             IQueryable<Shipment> query = _context.Shipments
                 .Include(s => s.ExportOrder)
+                    .ThenInclude(o => o!.AdvisingBank)
                 .Include(s => s.ShipmentDocuments);
 
             if (includeActiveDocs)

@@ -17,6 +17,16 @@ namespace ExportDocTrackerPlatform.DAL.Model
 
         public Buyer? Buyer { get; set; }
 
+        public Guid? advising_bank_id { get; set; }
+
+        public Bank? AdvisingBank { get; set; }
+
+        [MaxLength(150)]
+        public string? issuing_bank_name { get; set; }
+
+        [MaxLength(11)]
+        public string? issuing_swift_bic { get; set; }
+
         [Required(ErrorMessage = "Product description is required")]
         [MaxLength(500)]
         public string product_description { get; set; } = string.Empty;

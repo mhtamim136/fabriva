@@ -17,7 +17,8 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         {
             IQueryable<ExportOrder> query = _context.ExportOrders
                 .AsNoTracking()
-                .Include(o => o.Buyer);
+                .Include(o => o.Buyer)
+                .Include(o => o.AdvisingBank);
 
             if (buyerIdFilter.HasValue)
             {
@@ -33,7 +34,8 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         public async Task<ExportOrder?> GetByIdWithBuyerAsync(Guid id, bool asNoTracking = true)
         {
             IQueryable<ExportOrder> query = _context.ExportOrders
-                .Include(o => o.Buyer);
+                .Include(o => o.Buyer)
+                .Include(o => o.AdvisingBank);
 
             if (asNoTracking)
             {

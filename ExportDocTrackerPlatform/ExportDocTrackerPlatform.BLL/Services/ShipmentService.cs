@@ -141,7 +141,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
         {
             if (dto.status.HasValue)
             {
-                return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.BadRequest, "Shipment status cannot be updated via PUT; use /dispatch or /deliver endpoints.");
+                return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.BadRequest, "Shipment status cannot be updated via PUT; use /approve-loading, /dispatch, or /deliver endpoints.");
             }
 
             var shipment = await _shipmentRepository.GetByIdWithDetailsAsync(id, asNoTracking: false);
@@ -150,7 +150,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
             }
 
-            if (shipment.status != ShipmentStatus.Created)
+            if (shipment.status == ShipmentStatus.Dispatched || shipment.status == ShipmentStatus.Delivered)
             {
                 return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot update shipment details after dispatch.");
             }
@@ -175,6 +175,88 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return ServiceResult<ShipmentDto>.Success(_mapper.Map<ShipmentDto>(shipment), ServiceStatusCodes.Ok, "Shipment updated successfully.");
         }
 
+        private static readonly DocumentType[] PreLoadingDocTypes =
+        {
+            DocumentType.LC,
+            DocumentType.CommercialInvoice,
+            DocumentType.PackingList,
+            DocumentType.CertificateOfOrigin
+        };
+
+        public async Task<ServiceResult<ApproveLoadingResultDto>> ApproveLoadingAsync(Guid id)
+        {
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return ServiceResult<ApproveLoadingResultDto>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+            }
+
+            var shipment = await _shipmentRepository.GetByIdWithDetailsAsync(id, includeActiveDocs: true, asNoTracking: false);
+            if (shipment == null)
+            {
+                return ServiceResult<ApproveLoadingResultDto>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
+            }
+
+            if (shipment.status != ShipmentStatus.Created)
+            {
+                return ServiceResult<ApproveLoadingResultDto>.Fail(
+                    ServiceStatusCodes.BadRequest,
+                    $"Loading approval is only allowed from Created status (current status: {shipment.status}).");
+            }
+
+            var missing = BuildMissingDocuments(shipment, PreLoadingDocTypes);
+            if (missing.Count > 0)
+            {
+                var blocked = new ApproveLoadingResultDto
+                {
+                    shipment_id = shipment.id,
+                    shipment_number = shipment.shipment_number,
+                    loading_approved = false,
+                    shipment_status = shipment.status,
+                    message = $"Loading blocked: {missing.Count} pre-loading document(s) are not yet attested.",
+                    missing_documents = missing
+                };
+
+                return new ServiceResult<ApproveLoadingResultDto>
+                {
+                    StatusCode = ServiceStatusCodes.BadRequest,
+                    Data = blocked,
+                    Message = blocked.message
+                };
+            }
+
+            shipment.status = ShipmentStatus.LoadingApproved;
+            shipment.loading_approved_at = DateTime.UtcNow;
+            shipment.loading_approved_by = currentUser.id;
+            if (shipment.ExportOrder != null && shipment.ExportOrder.status == OrderStatus.Pending)
+            {
+                shipment.ExportOrder.status = OrderStatus.InProduction;
+            }
+            await _shipmentRepository.SaveChangesAsync();
+
+            var ledgerResult = await _ledgerService.UpdateShipmentStatusAsync(shipment.id, ShipmentStatus.LoadingApproved);
+            if (!ledgerResult.IsSuccess)
+            {
+                await _outboxService.EnqueueShipmentStatusAsync(shipment.id, ShipmentStatus.LoadingApproved);
+            }
+
+            var okDto = new ApproveLoadingResultDto
+            {
+                shipment_id = shipment.id,
+                shipment_number = shipment.shipment_number,
+                loading_approved = true,
+                shipment_status = shipment.status,
+                loading_approved_at = shipment.loading_approved_at,
+                ledger_tx_id = ledgerResult.TxId,
+                message = ledgerResult.IsSuccess
+                    ? "Loading clearance granted. Cargo may be loaded and Bill of Lading issued."
+                    : "Loading clearance granted (queued for automatic ledger sync).",
+                missing_documents = new List<MissingDocumentDto>()
+            };
+
+            return ServiceResult<ApproveLoadingResultDto>.Success(okDto, ServiceStatusCodes.Ok, okDto.message);
+        }
+
         public async Task<ServiceResult<DispatchResultDto>> DispatchAsync(Guid id)
         {
             var shipment = await _shipmentRepository.GetByIdWithDetailsAsync(id, includeActiveDocs: true, asNoTracking: false);
@@ -183,33 +265,33 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<DispatchResultDto>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
             }
 
-            if (shipment.status != ShipmentStatus.Created)
+            if (shipment.status == ShipmentStatus.Dispatched || shipment.status == ShipmentStatus.Delivered)
             {
                 return ServiceResult<DispatchResultDto>.Fail(ServiceStatusCodes.BadRequest, "Shipment has already been dispatched.");
             }
 
-            var missing = new List<MissingDocumentDto>();
-            foreach (var docType in Enum.GetValues<DocumentType>())
+            var missing = BuildMissingDocuments(shipment, Enum.GetValues<DocumentType>());
+            if (shipment.status == ShipmentStatus.Created)
             {
-                var checklistRow = shipment.ShipmentDocuments.FirstOrDefault(sd => sd.document_type == docType);
-                var activeDoc = checklistRow?.document_id != null
-                    ? shipment.Documents.FirstOrDefault(d => d.id == checklistRow.document_id && !d.is_replaced)
-                    : null;
-
-                var isAttested = checklistRow != null
-                    && checklistRow.status == ChecklistStatus.Attested
-                    && activeDoc != null
-                    && activeDoc.attest_status == AttestStatus.Attested;
-
-                if (!isAttested)
+                var blockedPreLoad = new DispatchResultDto
                 {
-                    missing.Add(new MissingDocumentDto
-                    {
-                        document_type = docType,
-                        checklist_status = checklistRow?.status ?? ChecklistStatus.Pending,
-                        attest_status = activeDoc?.attest_status
-                    });
-                }
+                    shipment_id = shipment.id,
+                    shipment_number = shipment.shipment_number,
+                    dispatched = false,
+                    shipment_status = shipment.status,
+                    order_status = shipment.ExportOrder!.status,
+                    message = missing.Count > 0
+                        ? $"Dispatch blocked: approve loading first after the 4 pre-loading documents are attested ({missing.Count} document(s) pending)."
+                        : "Loading approval required first (/approve-loading) before final dispatch.",
+                    missing_documents = missing
+                };
+
+                return new ServiceResult<DispatchResultDto>
+                {
+                    StatusCode = ServiceStatusCodes.BadRequest,
+                    Data = blockedPreLoad,
+                    Message = blockedPreLoad.message
+                };
             }
 
             if (missing.Count > 0)
@@ -221,7 +303,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     dispatched = false,
                     shipment_status = shipment.status,
                     order_status = shipment.ExportOrder!.status,
-                    message = $"Dispatch blocked: {missing.Count} required document(s) are not yet attested.",
+                    message = $"Dispatch blocked: {missing.Count} required document(s) (including Bill of Lading) are not yet attested.",
                     missing_documents = missing
                 };
 
@@ -231,6 +313,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     Data = blocked,
                     Message = blocked.message
                 };
+            }
+
+            if (string.IsNullOrWhiteSpace(shipment.bl_number))
+            {
+                return ServiceResult<DispatchResultDto>.Fail(ServiceStatusCodes.BadRequest, "Bill of Lading number (bl_number) must be set on the shipment before final dispatch.");
             }
 
             shipment.status = ShipmentStatus.Dispatched;
@@ -258,6 +345,35 @@ namespace ExportDocTrackerPlatform.BLL.Services
             };
 
             return ServiceResult<DispatchResultDto>.Success(successDto, ServiceStatusCodes.Ok, successDto.message);
+        }
+
+        private static List<MissingDocumentDto> BuildMissingDocuments(Shipment shipment, IEnumerable<DocumentType> requiredTypes)
+        {
+            var missing = new List<MissingDocumentDto>();
+            foreach (var docType in requiredTypes)
+            {
+                var checklistRow = shipment.ShipmentDocuments.FirstOrDefault(sd => sd.document_type == docType);
+                var activeDoc = checklistRow?.document_id != null
+                    ? shipment.Documents.FirstOrDefault(d => d.id == checklistRow.document_id && !d.is_replaced)
+                    : null;
+
+                var isAttested = checklistRow != null
+                    && checklistRow.status == ChecklistStatus.Attested
+                    && activeDoc != null
+                    && activeDoc.attest_status == AttestStatus.Attested;
+
+                if (!isAttested)
+                {
+                    missing.Add(new MissingDocumentDto
+                    {
+                        document_type = docType,
+                        checklist_status = checklistRow?.status ?? ChecklistStatus.Pending,
+                        attest_status = activeDoc?.attest_status
+                    });
+                }
+            }
+
+            return missing;
         }
 
         public async Task<ServiceResult<ShipmentDto>> DeliverAsync(Guid id)
@@ -310,6 +426,16 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             var fallbackEvents = new List<ShipmentHistoryEventDto>();
+            if (shipment.loading_approved_at.HasValue)
+            {
+                fallbackEvents.Add(new ShipmentHistoryEventDto
+                {
+                    event_type = "LoadingApproved",
+                    timestamp = shipment.loading_approved_at.Value,
+                    details = "Pre-loading 4 documents attested; cargo cleared for vessel loading.",
+                    tx_id = null
+                });
+            }
             foreach (var doc in shipment.Documents.OrderBy(d => d.uploaded_at))
             {
                 fallbackEvents.Add(new ShipmentHistoryEventDto

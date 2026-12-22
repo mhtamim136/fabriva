@@ -15,6 +15,8 @@ namespace ExportDocTrackerPlatform.DAL.Data
         public static readonly Guid BankUserId = Guid.Parse("202604d2-8f3c-4b57-9129-3a7f6e4d0004");
 
         public static readonly Guid NordicBuyerId = Guid.Parse("2026b1e7-4c9a-4d21-8356-9a2f7b1c0101");
+        public static readonly Guid DomesticBankId = Guid.Parse("2026a1b2-4e8c-4a19-9f01-1c3d5e7a0401");
+        public static readonly Guid ForeignBankId = Guid.Parse("2026a2b3-7f1d-4b28-8e02-2d4f6a8b0402");
         public static readonly Guid NordicOrderId = Guid.Parse("2026e2f5-9a1b-4e83-b472-6c8d4a3e0201");
         public static readonly Guid NordicShipmentId = Guid.Parse("2026c3a8-6b4d-4f92-9581-4e7b2d9f0301");
 
@@ -133,6 +135,43 @@ namespace ExportDocTrackerPlatform.DAL.Data
                 await context.SaveChangesAsync();
             }
 
+            // Seed fictitious domestic advising bank and foreign issuing bank
+            var domesticBank = await context.Banks
+                .FirstOrDefaultAsync(b => b.id == DomesticBankId || b.user_id == BankUserId);
+
+            if (domesticBank == null)
+            {
+                domesticBank = new Bank
+                {
+                    id = DomesticBankId,
+                    user_id = BankUserId,
+                    name = "Bengal Horizon Trade Bank",
+                    swift_bic = "BHTBBD00XXX",
+                    country = "Bangladesh",
+                    bank_type = BankType.AdvisingDomestic
+                };
+                context.Banks.Add(domesticBank);
+                await context.SaveChangesAsync();
+            }
+
+            var foreignBank = await context.Banks
+                .FirstOrDefaultAsync(b => b.id == ForeignBankId || b.swift_bic == "FCBASE00XXX");
+
+            if (foreignBank == null)
+            {
+                foreignBank = new Bank
+                {
+                    id = ForeignBankId,
+                    user_id = null,
+                    name = "Fjord Commerce Bank AB",
+                    swift_bic = "FCBASE00XXX",
+                    country = "Sweden",
+                    bank_type = BankType.IssuingForeign
+                };
+                context.Banks.Add(foreignBank);
+                await context.SaveChangesAsync();
+            }
+
             var order = await context.ExportOrders
                 .FirstOrDefaultAsync(o => o.id == NordicOrderId || o.order_number == "EXP-2027-0142");
 
@@ -143,6 +182,9 @@ namespace ExportDocTrackerPlatform.DAL.Data
                     id = NordicOrderId,
                     order_number = "EXP-2027-0142",
                     buyer_id = buyer.id,
+                    advising_bank_id = domesticBank.id,
+                    issuing_bank_name = foreignBank.name,
+                    issuing_swift_bic = foreignBank.swift_bic,
                     product_description = "Men's 100% Cotton Crew-Neck T-Shirt (Assorted Sizes)",
                     quantity = 10000,
                     total_amount = 48000.00m,
@@ -150,6 +192,28 @@ namespace ExportDocTrackerPlatform.DAL.Data
                     status = OrderStatus.Pending
                 };
                 context.ExportOrders.Add(order);
+                await context.SaveChangesAsync();
+            }
+
+            // Backfill legacy orders created before advising_bank_id existed
+            var unassignedOrders = await context.ExportOrders
+                .Where(o => o.advising_bank_id == null)
+                .ToListAsync();
+
+            if (unassignedOrders.Count > 0)
+            {
+                foreach (var legacyOrder in unassignedOrders)
+                {
+                    legacyOrder.advising_bank_id = domesticBank.id;
+                    if (string.IsNullOrWhiteSpace(legacyOrder.issuing_bank_name))
+                    {
+                        legacyOrder.issuing_bank_name = foreignBank.name;
+                    }
+                    if (string.IsNullOrWhiteSpace(legacyOrder.issuing_swift_bic))
+                    {
+                        legacyOrder.issuing_swift_bic = foreignBank.swift_bic;
+                    }
+                }
                 await context.SaveChangesAsync();
             }
 

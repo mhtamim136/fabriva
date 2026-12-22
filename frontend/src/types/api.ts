@@ -1,6 +1,7 @@
 export type UserRole = 'Exporter' | 'Buyer' | 'Bank' | 'Admin';
+export type BankType = 'AdvisingDomestic' | 'IssuingForeign';
 export type OrderStatus = 'Pending' | 'InProduction' | 'Shipped' | 'Delivered';
-export type ShipmentStatus = 'Created' | 'Dispatched' | 'Delivered';
+export type ShipmentStatus = 'Created' | 'LoadingApproved' | 'Dispatched' | 'Delivered';
 export type DocumentType =
   | 'LC'
   | 'CommercialInvoice'
@@ -57,11 +58,14 @@ export interface ShipmentDto {
   shipment_number: string;
   export_order_id: string;
   order_number: string;
+  advising_bank_name?: string | null;
   bl_number: string | null;
   vessel: string | null;
   port_of_loading: string | null;
   port_of_discharge: string | null;
   etd: string | null;
+  loading_approved_at?: string | null;
+  loading_approved_by?: string | null;
   status: ShipmentStatus;
   checklist: ShipmentDocumentDto[];
 }
@@ -70,6 +74,17 @@ export interface MissingDocumentDto {
   document_type: DocumentType;
   checklist_status: ChecklistStatus;
   attest_status: AttestStatus | null;
+}
+
+export interface ApproveLoadingResultDto {
+  shipment_id: string;
+  shipment_number: string;
+  loading_approved: boolean;
+  shipment_status: ShipmentStatus;
+  loading_approved_at: string | null;
+  ledger_tx_id: string | null;
+  message: string;
+  missing_documents: MissingDocumentDto[];
 }
 
 export interface DispatchResultDto {
@@ -111,6 +126,15 @@ export interface ShipmentHistoryDto {
   fallback_events: ShipmentHistoryEventDto[];
 }
 
+export interface BankDto {
+  id: string;
+  user_id: string | null;
+  name: string;
+  swift_bic: string;
+  country: string;
+  bank_type: BankType;
+}
+
 export interface BuyerDto {
   id: string;
   user_id: string | null;
@@ -125,6 +149,11 @@ export interface ExportOrderDto {
   order_number: string;
   buyer_id: string;
   buyer_name: string;
+  advising_bank_id: string | null;
+  advising_bank_name: string | null;
+  advising_bank_swift_bic: string | null;
+  issuing_bank_name: string | null;
+  issuing_swift_bic: string | null;
   product_description: string;
   quantity: number;
   total_amount: number;

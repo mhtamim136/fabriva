@@ -36,7 +36,7 @@ export function RouteTrack({
             className={`h-3.5 w-3.5 shrink-0 ${
               status === 'Delivered'
                 ? 'text-emerald-600'
-                : status === 'Dispatched'
+                : status === 'Dispatched' || status === 'LoadingApproved'
                   ? 'text-indigo-600'
                   : 'text-slate-400'
             }`}

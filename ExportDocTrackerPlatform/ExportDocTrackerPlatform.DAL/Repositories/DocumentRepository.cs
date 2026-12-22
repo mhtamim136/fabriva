@@ -41,6 +41,8 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         {
             return await _context.Documents
                 .Include(d => d.Shipment)
+                    .ThenInclude(s => s!.ExportOrder)
+                .Include(d => d.Shipment)
                     .ThenInclude(s => s!.ShipmentDocuments)
                 .FirstOrDefaultAsync(d => d.id == documentId);
         }

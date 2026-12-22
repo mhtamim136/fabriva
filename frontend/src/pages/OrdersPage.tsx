@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus } from 'lucide-react';
 import { ApiError } from '../api/client';
-import { buyersApi, ordersApi } from '../api/endpoints';
+import { buyersApi, banksApi, ordersApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/ToastProvider';
 import {
@@ -39,6 +39,9 @@ export function OrdersPage() {
 
   const [orderNumber, setOrderNumber] = useState('');
   const [buyerId, setBuyerId] = useState('');
+  const [advisingBankId, setAdvisingBankId] = useState('');
+  const [issuingBankName, setIssuingBankName] = useState('');
+  const [issuingSwiftBic, setIssuingSwiftBic] = useState('');
   const [description, setDescription] = useState('');
   const [quantity, setQuantity] = useState('1000');
   const [totalAmount, setTotalAmount] = useState('5000');
@@ -56,10 +59,21 @@ export function OrdersPage() {
     enabled: canMutate,
   });
 
+  const { data: banks = [] } = useQuery({
+    queryKey: ['banks'],
+    queryFn: banksApi.getAll,
+    enabled: canMutate,
+  });
+
+  const domesticBanks = banks.filter((b) => b.bank_type === 'AdvisingDomestic');
+
   const openCreate = () => {
     setEditing(null);
     setOrderNumber('');
     setBuyerId(buyers[0]?.id ?? '');
+    setAdvisingBankId(domesticBanks[0]?.id ?? '');
+    setIssuingBankName('');
+    setIssuingSwiftBic('');
     setDescription('');
     setQuantity('1000');
     setTotalAmount('5000');
@@ -96,6 +110,9 @@ export function OrdersPage() {
       return ordersApi.create({
         order_number: orderNumber.trim(),
         buyer_id: buyerId,
+        advising_bank_id: advisingBankId || null,
+        issuing_bank_name: issuingBankName.trim() || null,
+        issuing_swift_bic: issuingSwiftBic.trim() || null,
         product_description: description.trim(),
         quantity: Number(quantity),
         total_amount: Number(totalAmount),
@@ -201,6 +218,7 @@ export function OrdersPage() {
               <tr>
                 <th className="px-4 py-3">Order #</th>
                 <th className="px-4 py-3">Buyer</th>
+                <th className="px-4 py-3">Banks</th>
                 <th className="px-4 py-3">Merchandise</th>
                 <th className="px-4 py-3 text-right">Qty</th>
                 <th className="px-4 py-3 text-right">Contract Value</th>
@@ -225,6 +243,12 @@ export function OrdersPage() {
                     <tr key={o.id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3 font-mono font-medium text-slate-900">{o.order_number}</td>
                       <td className="px-4 py-3 text-slate-700 font-medium">{o.buyer_name}</td>
+                      <td className="px-4 py-3 text-xs text-slate-600">
+                        <div className="font-medium text-slate-800">{o.advising_bank_name || 'Unassigned'}</div>
+                        {o.issuing_bank_name && (
+                          <div className="text-slate-400 truncate max-w-[180px]">LC: {o.issuing_bank_name}</div>
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-slate-600 max-w-xs truncate">{o.product_description}</td>
                       <td className="px-4 py-3 text-right tabular-nums text-slate-700">
                         {o.quantity.toLocaleString()}
@@ -294,6 +318,41 @@ export function OrdersPage() {
               ))}
             </Select>
           </div>
+
+          {!editing && (
+            <>
+              <div>
+                <FieldLabel label="Advising Bank (Domestic)" />
+                <Select value={advisingBankId} onChange={(e) => setAdvisingBankId(e.target.value)}>
+                  <option value="">Default advising bank...</option>
+                  {domesticBanks.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} ({b.swift_bic})
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <FieldLabel label="Foreign Issuing Bank" />
+                  <Input
+                    value={issuingBankName}
+                    onChange={(e) => setIssuingBankName(e.target.value)}
+                    placeholder="Fjord Commerce Bank AB"
+                  />
+                </div>
+                <div>
+                  <FieldLabel label="Issuing SWIFT BIC" />
+                  <Input
+                    value={issuingSwiftBic}
+                    onChange={(e) => setIssuingSwiftBic(e.target.value)}
+                    placeholder="FCBASE00XXX"
+                    className="font-mono uppercase"
+                  />
+                </div>
+              </div>
+            </>
+          )}
 
           <div>
             <FieldLabel label="Merchandise Description" required />

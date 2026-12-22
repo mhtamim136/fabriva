@@ -57,9 +57,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
         public async Task EnqueueShipmentStatusAsync(Guid shipmentId, ShipmentStatus status)
         {
-            var eventType = status == ShipmentStatus.Delivered
-                ? LedgerOutboxEventType.DeliverShipment
-                : LedgerOutboxEventType.DispatchShipment;
+            var eventType = status switch
+            {
+                ShipmentStatus.LoadingApproved => LedgerOutboxEventType.ApproveLoadingShipment,
+                ShipmentStatus.Delivered => LedgerOutboxEventType.DeliverShipment,
+                _ => LedgerOutboxEventType.DispatchShipment
+            };
 
             if (await _outboxRepository.HasActiveForEntityAsync(eventType, shipmentId))
             {
@@ -195,6 +198,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     }
 
                     return (false, attestRes.Error);
+                }
+
+                case LedgerOutboxEventType.ApproveLoadingShipment:
+                {
+                    var res = await _ledgerService.UpdateShipmentStatusAsync(item.entity_id, ShipmentStatus.LoadingApproved);
+                    return (res.IsSuccess, res.Error);
                 }
 
                 case LedgerOutboxEventType.DispatchShipment:

@@ -22,6 +22,47 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("ExportDocTrackerPlatform.DAL.Model.Bank", b =>
+                {
+                    b.Property<Guid>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("bank_type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("country")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("swift_bic")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("nvarchar(11)");
+
+                    b.Property<Guid?>("user_id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("id");
+
+                    b.HasIndex("swift_bic")
+                        .IsUnique();
+
+                    b.HasIndex("user_id")
+                        .IsUnique()
+                        .HasFilter("[user_id] IS NOT NULL");
+
+                    b.ToTable("banks");
+                });
+
             modelBuilder.Entity("ExportDocTrackerPlatform.DAL.Model.Buyer", b =>
                 {
                     b.Property<Guid>("id")
@@ -177,8 +218,19 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("advising_bank_id")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("buyer_id")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("issuing_bank_name")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("issuing_swift_bic")
+                        .HasMaxLength(11)
+                        .HasColumnType("nvarchar(11)");
 
                     b.Property<DateTime>("order_date")
                         .HasColumnType("datetime2");
@@ -205,6 +257,8 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.HasKey("id");
+
+                    b.HasIndex("advising_bank_id");
 
                     b.HasIndex("buyer_id");
 
@@ -278,6 +332,12 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<Guid>("export_order_id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("loading_approved_at")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("loading_approved_by")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("port_of_discharge")
@@ -410,6 +470,16 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.ToTable("profiles");
                 });
 
+            modelBuilder.Entity("ExportDocTrackerPlatform.DAL.Model.Bank", b =>
+                {
+                    b.HasOne("ExportDocTrackerPlatform.DAL.Model.User", "User")
+                        .WithOne("Bank")
+                        .HasForeignKey("ExportDocTrackerPlatform.DAL.Model.Bank", "user_id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("ExportDocTrackerPlatform.DAL.Model.Buyer", b =>
                 {
                     b.HasOne("ExportDocTrackerPlatform.DAL.Model.User", "User")
@@ -466,11 +536,18 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
 
             modelBuilder.Entity("ExportDocTrackerPlatform.DAL.Model.ExportOrder", b =>
                 {
+                    b.HasOne("ExportDocTrackerPlatform.DAL.Model.Bank", "AdvisingBank")
+                        .WithMany("AdvisedOrders")
+                        .HasForeignKey("advising_bank_id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ExportDocTrackerPlatform.DAL.Model.Buyer", "Buyer")
                         .WithMany("ExportOrders")
                         .HasForeignKey("buyer_id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("AdvisingBank");
 
                     b.Navigation("Buyer");
                 });
@@ -515,6 +592,11 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("ExportDocTrackerPlatform.DAL.Model.Bank", b =>
+                {
+                    b.Navigation("AdvisedOrders");
+                });
+
             modelBuilder.Entity("ExportDocTrackerPlatform.DAL.Model.Buyer", b =>
                 {
                     b.Navigation("ExportOrders");
@@ -540,6 +622,8 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
             modelBuilder.Entity("ExportDocTrackerPlatform.DAL.Model.User", b =>
                 {
                     b.Navigation("AttestedDocuments");
+
+                    b.Navigation("Bank");
 
                     b.Navigation("Buyer");
 

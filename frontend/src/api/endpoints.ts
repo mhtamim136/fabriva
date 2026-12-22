@@ -1,6 +1,8 @@
 import { apiRequest } from './client';
 import type {
+  ApproveLoadingResultDto,
   AttestStatus,
+  BankDto,
   BuyerDto,
   DispatchResultDto,
   DocumentDto,
@@ -88,6 +90,8 @@ export const shipmentsApi = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
+  approveLoading: (id: string) =>
+    apiRequest<ApproveLoadingResultDto>(`/api/shipments/${id}/approve-loading`, { method: 'PUT' }),
   dispatch: (id: string) =>
     apiRequest<DispatchResultDto>(`/api/shipments/${id}/dispatch`, { method: 'PUT' }),
   deliver: (id: string) =>
@@ -127,12 +131,20 @@ export const buyersApi = {
     }),
 };
 
+export const banksApi = {
+  getAll: () => apiRequest<BankDto[]>('/api/banks'),
+  getById: (id: string) => apiRequest<BankDto>(`/api/banks/${id}`),
+};
+
 export const ordersApi = {
   getAll: () => apiRequest<ExportOrderDto[]>('/api/export-orders'),
   getById: (id: string) => apiRequest<ExportOrderDto>(`/api/export-orders/${id}`),
   create: (payload: {
     order_number: string;
     buyer_id: string;
+    advising_bank_id?: string | null;
+    issuing_bank_name?: string | null;
+    issuing_swift_bic?: string | null;
     product_description: string;
     quantity: number;
     total_amount: number;

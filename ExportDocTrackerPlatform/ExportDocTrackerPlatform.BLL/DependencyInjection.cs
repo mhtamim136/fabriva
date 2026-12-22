@@ -19,6 +19,8 @@ namespace ExportDocTrackerPlatform.BLL
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IShipmentService, ShipmentService>();
             services.AddScoped<IBuyerService, BuyerService>();
+            services.AddScoped<ISwiftAdvisoryService, ManualSwiftAdvisoryService>();
+            services.AddScoped<IBankService, BankService>();
             services.AddScoped<IExportOrderService, ExportOrderService>();
             services.AddScoped<IDocumentService, DocumentService>();
             services.AddScoped<ILedgerOutboxService, LedgerOutboxService>();

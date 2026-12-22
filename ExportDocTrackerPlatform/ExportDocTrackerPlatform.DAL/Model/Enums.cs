@@ -19,6 +19,7 @@
     public enum ShipmentStatus
     {
         Created,
+        LoadingApproved,
         Dispatched,
         Delivered
     }
@@ -64,8 +65,15 @@
     {
         RegisterDocument,
         AttestDocument,
+        ApproveLoadingShipment,
         DispatchShipment,
         DeliverShipment
+    }
+
+    public enum BankType
+    {
+        AdvisingDomestic,
+        IssuingForeign
     }
 
     public enum LedgerOutboxStatus

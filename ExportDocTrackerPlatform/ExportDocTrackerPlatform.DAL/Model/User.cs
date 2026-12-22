@@ -26,6 +26,7 @@ namespace ExportDocTrackerPlatform.DAL.Model
 
         public UserProfile? UserProfile { get; set; }
         public Buyer? Buyer { get; set; }
+        public Bank? Bank { get; set; }
 
         public ICollection<Document> UploadedDocuments { get; set; } = new List<Document>();
         public ICollection<Document> AttestedDocuments { get; set; } = new List<Document>();

@@ -12,6 +12,7 @@ namespace ExportDocTrackerPlatform.DAL.EF
         public DbSet<User> Users { get; set; }
         public DbSet<UserProfile> Profiles { get; set; }
         public DbSet<Buyer> Buyers { get; set; }
+        public DbSet<Bank> Banks { get; set; }
         public DbSet<ExportOrder> ExportOrders { get; set; }
         public DbSet<Shipment> Shipments { get; set; }
         public DbSet<Document> Documents { get; set; }
@@ -55,7 +56,25 @@ namespace ExportDocTrackerPlatform.DAL.EF
                     .HasFilter("[user_id] IS NOT NULL");
             });
 
-            // Buyer - ExportOrder (1:N)
+            // User - Bank (1:0..1) & Bank config
+            modelBuilder.Entity<Bank>(entity =>
+            {
+                entity.HasIndex(b => b.swift_bic).IsUnique();
+                entity.Property(b => b.bank_type)
+                    .HasConversion<string>()
+                    .HasMaxLength(30);
+
+                entity.HasOne(b => b.User)
+                    .WithOne(u => u.Bank)
+                    .HasForeignKey<Bank>(b => b.user_id)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(b => b.user_id)
+                    .IsUnique()
+                    .HasFilter("[user_id] IS NOT NULL");
+            });
+
+            // Buyer - ExportOrder (1:N) & Bank - ExportOrder (1:N)
             modelBuilder.Entity<ExportOrder>(entity =>
             {
                 entity.HasIndex(o => o.order_number).IsUnique();
@@ -66,6 +85,11 @@ namespace ExportDocTrackerPlatform.DAL.EF
                 entity.HasOne(o => o.Buyer)
                     .WithMany(b => b.ExportOrders)
                     .HasForeignKey(o => o.buyer_id)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(o => o.AdvisingBank)
+                    .WithMany(b => b.AdvisedOrders)
+                    .HasForeignKey(o => o.advising_bank_id)
                     .OnDelete(DeleteBehavior.Restrict);
             });
 

@@ -12,6 +12,14 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Orders
         [Required(ErrorMessage = "Buyer ID is required")]
         public Guid? buyer_id { get; set; }
 
+        public Guid? advising_bank_id { get; set; }
+
+        [MaxLength(150, ErrorMessage = "Issuing bank name cannot exceed 150 characters")]
+        public string? issuing_bank_name { get; set; }
+
+        [MaxLength(11, ErrorMessage = "Issuing SWIFT BIC cannot exceed 11 characters")]
+        public string? issuing_swift_bic { get; set; }
+
         [Required(ErrorMessage = "Product description is required")]
         [StringLength(500, MinimumLength = 2, ErrorMessage = "Product description must be between 2 and 500 characters")]
         [RegularExpression(@".*\S.*", ErrorMessage = "Product description cannot be whitespace only")]

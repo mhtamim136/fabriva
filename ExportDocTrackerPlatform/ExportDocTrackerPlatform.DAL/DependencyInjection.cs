@@ -31,6 +31,7 @@ namespace ExportDocTrackerPlatform.DAL
                 client.Timeout = TimeSpan.FromSeconds(5);
             });
             services.AddScoped<IBuyerRepository, BuyerRepository>();
+            services.AddScoped<IBankRepository, BankRepository>();
             services.AddScoped<IExportOrderRepository, ExportOrderRepository>();
             services.AddScoped<IDocumentRepository, DocumentRepository>();
             services.AddScoped<ILedgerOutboxRepository, LedgerOutboxRepository>();

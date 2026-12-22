@@ -567,7 +567,28 @@
           }
         },
         {
-          "name": "PUT Dispatch Blocked (Missing Docs -> 400)",
+          "name": "GET List Banks (Domestic & Foreign)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Get banks returns 200 with seeded banks', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().length).to.be.at.least(2);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/banks"
+          }
+        },
+        {
+          "name": "PUT Dispatch Blocked Before Approve Loading (-> 400)",
           "event": [
             {
               "listen": "test",
@@ -1090,10 +1111,47 @@
       ]
     },
     {
-      "name": "7. Complete Dispatch, Deliver & Ledger History",
+      "name": "7. Two-Stage Loading, Dispatch, Deliver & Ledger History",
       "item": [
         {
-          "name": "PUT Dispatch Shipment (All 5 Attested -> 200)",
+          "name": "PUT Approve Loading (4 Pre-Load Docs -> 200)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('base_url') + '/api/auth/login',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'arif.exporter@gmail.com', password: 'Exporter@123' }) }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Approve loading succeeds -> 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const r = pm.response.json();",
+                  "    pm.expect(r.loading_approved).to.be.true;",
+                  "    pm.expect(r.shipment_status).to.eql('LoadingApproved');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/approve-loading"
+          }
+        },
+        {
+          "name": "PUT Dispatch Shipment (LoadingApproved + B/L -> 200)",
           "event": [
             {
               "listen": "prerequest",

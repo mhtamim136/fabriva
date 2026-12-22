@@ -36,6 +36,7 @@ import {
 import {
   DOCUMENT_LABELS,
   DOCUMENT_TYPES,
+  type ApproveLoadingResultDto,
   type AttestStatus,
   type DispatchResultDto,
   type DocumentType,
@@ -103,6 +104,25 @@ export function ShipmentDetailPage() {
     },
     onError: (err) => {
       notify(err instanceof ApiError ? err.message : 'Failed to update shipment.', 'error');
+    },
+  });
+
+  const approveLoadingMutation = useMutation({
+    mutationFn: () => shipmentsApi.approveLoading(id),
+    onSuccess: async (res) => {
+      notify(res.message, 'success');
+      await invalidateShipmentData();
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 400) {
+        const body = err.data as ApproveLoadingResultDto | null;
+        if (body?.missing_documents?.length) {
+          setBlockedList(body.missing_documents);
+          notify(body.message, 'error');
+          return;
+        }
+      }
+      notify(err instanceof ApiError ? err.message : 'Loading approval failed.', 'error');
     },
   });
 
@@ -213,12 +233,19 @@ export function ShipmentDetailPage() {
   const replacedDocs = docs.filter((d) => d.is_replaced);
   const attestedCount = shipment.checklist.filter((c) => c.status === 'Attested').length;
   const allAttested = attestedCount === 5;
+  const preLoadingAttestedCount = shipment.checklist.filter(
+    (c) => c.document_type !== 'BillOfLading' && c.status === 'Attested',
+  ).length;
+  const preLoadingReady = preLoadingAttestedCount === 4;
   const isCreated = shipment.status === 'Created';
+  const isLoadingApproved = shipment.status === 'LoadingApproved';
+  const isEditable = isCreated || isLoadingApproved;
 
   const stages = [
     { label: 'Created', done: true },
-    { label: `Docs Approved (${attestedCount}/5)`, done: allAttested || shipment.status !== 'Created' },
-    { label: 'Dispatched', done: shipment.status === 'Dispatched' || shipment.status === 'Delivered' },
+    { label: `Pre-Load (${preLoadingAttestedCount}/4)`, done: preLoadingReady || !isCreated },
+    { label: 'Loading Cleared', done: !isCreated },
+    { label: 'B/L & Dispatched', done: shipment.status === 'Dispatched' || shipment.status === 'Delivered' },
     { label: 'Delivered', done: shipment.status === 'Delivered' },
   ];
 
@@ -262,26 +289,41 @@ export function ShipmentDetailPage() {
               <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
                 <span>BL Number: <strong className="font-mono text-slate-800">{shipment.bl_number || '—'}</strong></span>
                 <span>Estimated Departure: <strong className="text-slate-800">{formatDate(shipment.etd)}</strong></span>
+                {shipment.advising_bank_name && (
+                  <span>Advising Bank: <strong className="text-slate-800">{shipment.advising_bank_name}</strong></span>
+                )}
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-              {isCreated && (user?.role === 'Exporter' || user?.role === 'Admin') && (
+              {isEditable && (user?.role === 'Exporter' || user?.role === 'Admin') && (
                 <Button size="sm" variant="outline" onClick={openEditModal}>
                   <Pencil className="h-3.5 w-3.5" />
                   Edit Details
                 </Button>
               )}
 
-              {isCreated && user?.role === 'Exporter' && (
+              {isCreated && (user?.role === 'Exporter' || user?.role === 'Admin') && (
                 <Button
                   size="sm"
-                  variant={allAttested ? 'success' : 'primary'}
+                  variant={preLoadingReady ? 'success' : 'outline'}
+                  disabled={approveLoadingMutation.isPending}
+                  onClick={() => approveLoadingMutation.mutate()}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {approveLoadingMutation.isPending ? 'Approving...' : 'Approve Loading (4/4)'}
+                </Button>
+              )}
+
+              {isEditable && user?.role === 'Exporter' && (
+                <Button
+                  size="sm"
+                  variant={isLoadingApproved && allAttested ? 'success' : 'primary'}
                   disabled={dispatchMutation.isPending}
                   onClick={() => dispatchMutation.mutate()}
                 >
                   <Send className="h-3.5 w-3.5" />
-                  {dispatchMutation.isPending ? 'Dispatching...' : 'Dispatch Shipment'}
+                  {dispatchMutation.isPending ? 'Dispatching...' : 'Final Dispatch'}
                 </Button>
               )}
 
@@ -299,7 +341,7 @@ export function ShipmentDetailPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
             {stages.map((st, idx) => (
               <div
                 key={st.label}
@@ -343,12 +385,16 @@ export function ShipmentDetailPage() {
               )}
               <span className="font-medium">
                 {shipment.status === 'Dispatched'
-                  ? 'Shipment dispatched — all 5 compliance documents approved.'
+                  ? 'Shipment dispatched — all 5 compliance documents & B/L verified.'
                   : shipment.status === 'Delivered'
                     ? 'Cargo delivered and archived.'
-                    : allAttested
-                      ? 'Ready to Dispatch (5/5 Approved) — Exporter may dispatch cargo.'
-                      : `Dispatch Locked (${attestedCount}/5 Approved) — all 5 documents must be approved first.`}
+                    : isLoadingApproved && allAttested
+                      ? 'B/L Approved (5/5) — Exporter may trigger Final Dispatch.'
+                      : isLoadingApproved
+                        ? 'Loading Cleared (4/4 Pre-Load Approved) — upload & attest Bill of Lading for final dispatch.'
+                        : preLoadingReady
+                          ? 'Pre-Load Docs Complete (4/4) — click Approve Loading to clear cargo for vessel loading.'
+                          : `Pre-Load Locked (${preLoadingAttestedCount}/4 Pre-Load Docs) — attest LC, Invoice, Packing List & COO first.`}
               </span>
             </div>
             <span className="font-mono text-xs font-semibold tabular-nums">{attestedCount} / 5</span>
@@ -381,8 +427,8 @@ export function ShipmentDetailPage() {
                 checklistStatus={checklist?.status ?? 'Pending'}
                 activeDoc={activeDoc}
                 requiredSealBy={requiredAttesterFor(docType)}
-                canUpload={isCreated && user?.role === 'Exporter'}
-                canAttest={Boolean(isCreated && activeDoc && canAttestDocType(user?.role, docType))}
+                canUpload={isEditable && user?.role === 'Exporter'}
+                canAttest={Boolean(isEditable && activeDoc && canAttestDocType(user?.role, docType))}
                 canVerify={canVerify}
                 canRetryLedger={canRetryLedger}
                 selectedFile={selectedFiles[docType]}

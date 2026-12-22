@@ -1,5 +1,6 @@
 using AutoMapper;
 using ExportDocTrackerPlatform.BLL.DTOs.Auth;
+using ExportDocTrackerPlatform.BLL.DTOs.Banks;
 using ExportDocTrackerPlatform.BLL.DTOs.Shipments;
 using ExportDocTrackerPlatform.BLL.DTOs.Buyers;
 using ExportDocTrackerPlatform.BLL.DTOs.Orders;
@@ -29,6 +30,7 @@ namespace ExportDocTrackerPlatform.BLL.Mapper
 
             CreateMap<Shipment, ShipmentDto>()
                 .ForMember(dest => dest.order_number, opt => opt.MapFrom(src => src.ExportOrder != null ? src.ExportOrder.order_number : string.Empty))
+                .ForMember(dest => dest.advising_bank_name, opt => opt.MapFrom(src => src.ExportOrder != null && src.ExportOrder.AdvisingBank != null ? src.ExportOrder.AdvisingBank.name : null))
                 .ForMember(dest => dest.checklist, opt => opt.MapFrom(src => src.ShipmentDocuments.OrderBy(sd => sd.document_type)));
 
             CreateMap<CreateShipmentDto, Shipment>()
@@ -36,13 +38,19 @@ namespace ExportDocTrackerPlatform.BLL.Mapper
                 .ForMember(dest => dest.export_order_id, opt => opt.MapFrom(src => src.export_order_id!.Value))
                 .ForMember(dest => dest.status, opt => opt.Ignore());
 
-            // Buyer & ExportOrder
+            // Buyer, Bank & ExportOrder
             CreateMap<Buyer, BuyerDto>();
             CreateMap<CreateBuyerDto, Buyer>()
                 .ForMember(dest => dest.id, opt => opt.Ignore());
 
+            CreateMap<Bank, BankDto>();
+            CreateMap<CreateBankDto, Bank>()
+                .ForMember(dest => dest.id, opt => opt.Ignore());
+
             CreateMap<ExportOrder, ExportOrderDto>()
-                .ForMember(dest => dest.buyer_name, opt => opt.MapFrom(src => src.Buyer != null ? src.Buyer.name : string.Empty));
+                .ForMember(dest => dest.buyer_name, opt => opt.MapFrom(src => src.Buyer != null ? src.Buyer.name : string.Empty))
+                .ForMember(dest => dest.advising_bank_name, opt => opt.MapFrom(src => src.AdvisingBank != null ? src.AdvisingBank.name : null))
+                .ForMember(dest => dest.advising_bank_swift_bic, opt => opt.MapFrom(src => src.AdvisingBank != null ? src.AdvisingBank.swift_bic : null));
 
             CreateMap<CreateExportOrderDto, ExportOrder>()
                 .ForMember(dest => dest.id, opt => opt.Ignore())

@@ -33,6 +33,10 @@ namespace ExportDocTrackerPlatform.DAL.Model
 
         public ShipmentStatus status { get; set; } = ShipmentStatus.Created;
 
+        public DateTime? loading_approved_at { get; set; }
+
+        public Guid? loading_approved_by { get; set; }
+
         public ICollection<Document> Documents { get; set; } = new List<Document>();
         public ICollection<ShipmentDocument> ShipmentDocuments { get; set; } = new List<ShipmentDocument>();
     }

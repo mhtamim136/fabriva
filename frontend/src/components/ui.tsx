@@ -113,6 +113,7 @@ const STATUS_MAP: Record<string, StatusTone> = {
   Rejected: 'crimson',
   Failed: 'crimson',
   Dispatched: 'indigo',
+  LoadingApproved: 'indigo',
   Shipped: 'indigo',
   Created: 'slate',
   Exporter: 'indigo',
@@ -123,6 +124,7 @@ const STATUS_MAP: Record<string, StatusTone> = {
 
 const STATUS_DISPLAY: Record<string, string> = {
   InProduction: 'In Production',
+  LoadingApproved: 'Loading Approved',
   NotAttested: 'Not Approved',
   Attested: 'Approved',
   DatabaseFallback: 'Local Record',

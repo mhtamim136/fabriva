@@ -14,6 +14,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
         private readonly IDocumentRepository _documentRepository;
         private readonly IShipmentRepository _shipmentRepository;
+        private readonly IBankRepository _bankRepository;
         private readonly IMapper _mapper;
         private readonly ICurrentUserService _currentUserService;
         private readonly IBuyerAccessService _buyerAccessService;
@@ -24,6 +25,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
         public DocumentService(
             IDocumentRepository documentRepository,
             IShipmentRepository shipmentRepository,
+            IBankRepository bankRepository,
             IMapper mapper,
             ICurrentUserService currentUserService,
             IBuyerAccessService buyerAccessService,
@@ -33,6 +35,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
         {
             _documentRepository = documentRepository;
             _shipmentRepository = shipmentRepository;
+            _bankRepository = bankRepository;
             _mapper = mapper;
             _currentUserService = currentUserService;
             _buyerAccessService = buyerAccessService;
@@ -89,7 +92,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
             }
 
-            if (shipment.status != ShipmentStatus.Created)
+            if (shipment.status == ShipmentStatus.Dispatched || shipment.status == ShipmentStatus.Delivered)
             {
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot upload or replace documents after a shipment has been dispatched.");
             }
@@ -279,14 +282,27 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot attest a replaced document. Please attest the latest active document.");
             }
 
-            if (doc.Shipment!.status != ShipmentStatus.Created)
+            if (doc.Shipment!.status == ShipmentStatus.Dispatched || doc.Shipment.status == ShipmentStatus.Delivered)
             {
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot attest or reject documents after a shipment has been dispatched.");
             }
 
-            if (doc.document_type == DocumentType.LC && currentUser.role != UserRole.Bank)
+            if (doc.document_type == DocumentType.LC)
             {
-                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only Bank can attest or reject LC documents.");
+                if (currentUser.role != UserRole.Bank)
+                {
+                    return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only Bank can attest or reject LC documents.");
+                }
+
+                var assignedBankId = doc.Shipment.ExportOrder?.advising_bank_id;
+                if (assignedBankId.HasValue)
+                {
+                    var currentBank = await _bankRepository.GetByUserIdAsync(currentUser.id, asNoTracking: true);
+                    if (currentBank == null || currentBank.id != assignedBankId.Value)
+                    {
+                        return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only the advising bank assigned to this export order can attest or reject its LC.");
+                    }
+                }
             }
 
             if (doc.document_type != DocumentType.LC && currentUser.role != UserRole.Admin)
