@@ -58,7 +58,7 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 | `frontend/` | React + TypeScript + Vite + Tailwind CSS v4 web application (`http://localhost:5173`) |
 | `fabric-network/` | Hyperledger Fabric `test-network` (`exportchannel`), TypeScript chaincode `v3.0` (`chaincode/export-docs`), and `scripts/issue-role-certs.ps1` |
 | `fabric-gateway/` | Authenticated custodial Node.js Express Gateway (`X-Gateway-Key`) using role-attributed `Org1MSP` (`exporter`/`admin`) & `Org2MSP` (`bank`/`buyer`) certs |
-| `postman/` | Runnable Postman collection with negative security & compliance tests |
+| `postman/` | Runnable Postman collection (`8` folders, `51` items / `61` Newman requests / `59` assertions) with negative security & compliance tests |
 | `docker-compose.deploy.yml` | Self-hosted container stack (`frontend` Nginx + `api` + `s3` RustFS + optional `fabric` profile `fabric-gateway`) |
 | `docs/` | Project report & API documentation ([Notion](https://app.notion.com/p/FABRIVA-Project-Report-API-Documentation-1ce27674c90d83238132818d93e950f8?source=copy_link) • [PDF](docs/FABRIVA__Project_Report__API_Documentation.pdf)) |
 
