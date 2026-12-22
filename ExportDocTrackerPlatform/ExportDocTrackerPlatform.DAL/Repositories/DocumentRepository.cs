@@ -1,6 +1,7 @@
 using ExportDocTrackerPlatform.DAL.EF;
 using ExportDocTrackerPlatform.DAL.Model;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace ExportDocTrackerPlatform.DAL.Repositories
 {
@@ -56,8 +57,15 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 .FirstOrDefaultAsync(d => d.id == documentId);
         }
 
-        public async Task SaveUploadedDocumentWithReplacementAsync(Guid shipmentId, DocumentType docType, Document newDoc)
+        public async Task<List<LedgerOutbox>> SaveUploadedDocumentWithReplacementAsync(
+            Guid shipmentId,
+            DocumentType docType,
+            Document newDoc,
+            bool isPreLoadingDoc)
         {
+            var createdOutbox = new List<LedgerOutbox>();
+            var now = DateTime.UtcNow;
+
             await using var tx = await _context.Database.BeginTransactionAsync();
 
             var existingActive = await _context.Documents
@@ -65,9 +73,60 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
 
             if (existingActive != null)
             {
-                // Save replacement flag before inserting new active row due to filtered unique index
                 existingActive.is_replaced = true;
+                existingActive.attest_status = AttestStatus.Superseded;
+                // Save replacement flag before inserting new active row due to filtered unique index
                 await _context.SaveChangesAsync();
+
+                var supersedeOutbox = new LedgerOutbox
+                {
+                    id = Guid.NewGuid(),
+                    aggregate_id = shipmentId,
+                    event_type = LedgerOutboxEventType.SupersedeDocument,
+                    entity_id = existingActive.id,
+                    payload_json = JsonSerializer.Serialize(new
+                    {
+                        supersededByDocumentId = newDoc.id,
+                        shipmentId
+                    }),
+                    status = LedgerOutboxStatus.Pending,
+                    retry_count = 0,
+                    max_retries = 8,
+                    next_retry_at = now.AddSeconds(5),
+                    created_at = now
+                };
+                await _context.LedgerOutbox.AddAsync(supersedeOutbox);
+                createdOutbox.Add(supersedeOutbox);
+            }
+
+            if (isPreLoadingDoc)
+            {
+                var shipment = await _context.Shipments.FirstOrDefaultAsync(s => s.id == shipmentId);
+                if (shipment != null && shipment.status == ShipmentStatus.LoadingApproved)
+                {
+                    shipment.status = ShipmentStatus.Created;
+                    shipment.loading_approved_at = null;
+                    shipment.loading_approved_by = null;
+
+                    var resetOutbox = new LedgerOutbox
+                    {
+                        id = Guid.NewGuid(),
+                        aggregate_id = shipmentId,
+                        event_type = LedgerOutboxEventType.ResetShipmentLoadingApproval,
+                        entity_id = shipmentId,
+                        payload_json = JsonSerializer.Serialize(new
+                        {
+                            reason = $"Pre-loading document {docType} replaced."
+                        }),
+                        status = LedgerOutboxStatus.Pending,
+                        retry_count = 0,
+                        max_retries = 8,
+                        next_retry_at = now.AddSeconds(5),
+                        created_at = now
+                    };
+                    await _context.LedgerOutbox.AddAsync(resetOutbox);
+                    createdOutbox.Add(resetOutbox);
+                }
             }
 
             await _context.Documents.AddAsync(newDoc);
@@ -93,8 +152,38 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 checklistRow.status = ChecklistStatus.Uploaded;
             }
 
+            var registerOutbox = new LedgerOutbox
+            {
+                id = Guid.NewGuid(),
+                aggregate_id = shipmentId,
+                event_type = LedgerOutboxEventType.RegisterDocument,
+                entity_id = newDoc.id,
+                payload_json = JsonSerializer.Serialize(new
+                {
+                    shipmentId = newDoc.shipment_id,
+                    documentType = newDoc.document_type.ToString(),
+                    fileHash = newDoc.file_hash,
+                    dataHash = newDoc.data_hash,
+                    uploadedBy = newDoc.uploaded_by
+                }),
+                status = LedgerOutboxStatus.Pending,
+                retry_count = 0,
+                max_retries = 8,
+                next_retry_at = now.AddSeconds(5),
+                created_at = now
+            };
+            await _context.LedgerOutbox.AddAsync(registerOutbox);
+            createdOutbox.Add(registerOutbox);
+
             await _context.SaveChangesAsync();
             await tx.CommitAsync();
+
+            return createdOutbox;
+        }
+
+        public async Task AddOutboxAsync(LedgerOutbox item)
+        {
+            await _context.LedgerOutbox.AddAsync(item);
         }
 
         public async Task AddVerificationAsync(DocumentVerification verification)

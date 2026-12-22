@@ -22,16 +22,20 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             var order = shipment.ExportOrder;
-            if (order != null && !extractedText.Contains(order.order_number, StringComparison.OrdinalIgnoreCase))
+            if (order != null && !ContainsTokenExact(extractedText, order.order_number))
             {
                 return Fail($"PDF content mismatch: expected order number '{order.order_number}' was not found.");
             }
 
             if (order != null && (docType == DocumentType.LC || docType == DocumentType.CommercialInvoice))
             {
-                if (!ContainsAmount(extractedText, order.total_amount))
+                var expectedAmount = docType == DocumentType.CommercialInvoice && shipment.shipment_amount.HasValue
+                    ? shipment.shipment_amount.Value
+                    : order.total_amount;
+
+                if (!ContainsAmountExact(extractedText, expectedAmount))
                 {
-                    return Fail($"PDF content mismatch: expected contract amount {order.total_amount:N2} does not match uploaded {docType}.");
+                    return Fail($"PDF content mismatch: expected amount {expectedAmount:N2} does not match uploaded {docType}.");
                 }
             }
 
@@ -54,7 +58,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
             if (docType == DocumentType.BillOfLading && !string.IsNullOrWhiteSpace(shipment.bl_number))
             {
-                if (!extractedText.Contains(shipment.bl_number, StringComparison.OrdinalIgnoreCase))
+                if (!ContainsTokenExact(extractedText, shipment.bl_number))
                 {
                     return Fail($"PDF content mismatch: expected Bill of Lading number '{shipment.bl_number}' was not found.");
                 }
@@ -63,7 +67,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if ((docType == DocumentType.BillOfLading || docType == DocumentType.CertificateOfOrigin)
                 && !string.IsNullOrWhiteSpace(shipment.vessel))
             {
-                if (!extractedText.Contains(shipment.vessel, StringComparison.OrdinalIgnoreCase))
+                if (!ContainsTokenExact(extractedText, shipment.vessel))
                 {
                     return Fail($"PDF content mismatch: expected vessel '{shipment.vessel}' was not found.");
                 }
@@ -77,17 +81,32 @@ namespace ExportDocTrackerPlatform.BLL.Services
             };
         }
 
-        private static bool ContainsAmount(string text, decimal amount)
+        public static bool ContainsTokenExact(string text, string token)
+        {
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return false;
+            }
+
+            // Token boundary prevents ORD-1 matching ORD-10 or BL-12 matching BL-123.
+            var pattern = $@"(?<![A-Za-z0-9-]){Regex.Escape(token.Trim())}(?![A-Za-z0-9-])";
+            return Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase);
+        }
+
+        public static bool ContainsAmountExact(string text, decimal amount)
         {
             var exactDot = amount.ToString("0.00", CultureInfo.InvariantCulture);
             var exactComma = exactDot.Replace('.', ',');
             var groupedDot = amount.ToString("N2", CultureInfo.InvariantCulture);
             var groupedComma = groupedDot.Replace('.', '|').Replace(',', '.').Replace('|', ',');
 
-            if (text.Contains(exactDot, StringComparison.Ordinal)
-                || text.Contains(exactComma, StringComparison.Ordinal)
-                || text.Contains(groupedDot, StringComparison.Ordinal)
-                || text.Contains(groupedComma, StringComparison.Ordinal))
+            var variants = new[] { exactDot, exactComma, groupedDot, groupedComma }
+                .Distinct(StringComparer.Ordinal)
+                .Select(Regex.Escape);
+
+            // Digit boundary prevents 500.00 matching inside 1500.00 or 500.001.
+            var decimalPattern = $@"(?<![\d.,])({string.Join('|', variants)})(?![\d])";
+            if (Regex.IsMatch(text, decimalPattern))
             {
                 return true;
             }
@@ -96,7 +115,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             {
                 var whole = ((long)amount).ToString(CultureInfo.InvariantCulture);
                 var groupedWhole = ((long)amount).ToString("N0", CultureInfo.InvariantCulture);
-                return Regex.IsMatch(text, $@"(?<!\d)({Regex.Escape(whole)}|{Regex.Escape(groupedWhole)})(?!\d)");
+                return Regex.IsMatch(text, $@"(?<![\d.,])({Regex.Escape(whole)}|{Regex.Escape(groupedWhole)})(?![\d])");
             }
 
             return false;

@@ -21,6 +21,24 @@ namespace ExportDocTrackerPlatform.BLL.Services
             _ledgerService = ledgerService;
         }
 
+        public LedgerOutbox BuildEntry(LedgerOutboxEventType eventType, Guid aggregateId, Guid entityId, string payloadJson)
+        {
+            var now = DateTime.UtcNow;
+            return new LedgerOutbox
+            {
+                id = Guid.NewGuid(),
+                aggregate_id = aggregateId,
+                event_type = eventType,
+                entity_id = entityId,
+                payload_json = payloadJson,
+                status = LedgerOutboxStatus.Pending,
+                retry_count = 0,
+                max_retries = 8,
+                next_retry_at = now.AddSeconds(5),
+                created_at = now
+            };
+        }
+
         public async Task EnqueueRegisterDocumentAsync(Document doc)
         {
             if (await _outboxRepository.HasActiveForEntityAsync(LedgerOutboxEventType.RegisterDocument, doc.id))
@@ -33,13 +51,15 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 shipmentId = doc.shipment_id,
                 documentType = doc.document_type.ToString(),
                 fileHash = doc.file_hash,
+                dataHash = doc.data_hash,
                 uploadedBy = doc.uploaded_by
             });
 
-            await AddEntryAsync(LedgerOutboxEventType.RegisterDocument, doc.id, payload);
+            await _outboxRepository.AddAsync(BuildEntry(LedgerOutboxEventType.RegisterDocument, doc.shipment_id, doc.id, payload));
+            await _outboxRepository.SaveChangesAsync();
         }
 
-        public async Task EnqueueAttestDocumentAsync(Guid documentId, Guid attestedBy, UserRole role)
+        public async Task EnqueueAttestDocumentAsync(Guid shipmentId, Guid documentId, Guid attestedBy, UserRole role)
         {
             if (await _outboxRepository.HasActiveForEntityAsync(LedgerOutboxEventType.AttestDocument, documentId))
             {
@@ -52,7 +72,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 role = role.ToString()
             });
 
-            await AddEntryAsync(LedgerOutboxEventType.AttestDocument, documentId, payload);
+            await _outboxRepository.AddAsync(BuildEntry(LedgerOutboxEventType.AttestDocument, shipmentId, documentId, payload));
+            await _outboxRepository.SaveChangesAsync();
         }
 
         public async Task EnqueueShipmentStatusAsync(Guid shipmentId, ShipmentStatus status)
@@ -70,7 +91,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             var payload = JsonSerializer.Serialize(new { status = status.ToString() });
-            await AddEntryAsync(eventType, shipmentId, payload);
+            await _outboxRepository.AddAsync(BuildEntry(eventType, shipmentId, shipmentId, payload));
+            await _outboxRepository.SaveChangesAsync();
         }
 
         public async Task MarkCompletedAsync(LedgerOutboxEventType eventType, Guid entityId)
@@ -135,7 +157,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     }
 
                     var res = await _ledgerService.RegisterDocumentAsync(
-                        doc.id, doc.shipment_id, doc.document_type, doc.file_hash, doc.uploaded_by);
+                        doc.id, doc.shipment_id, doc.document_type, doc.file_hash, doc.uploaded_by, doc.data_hash);
 
                     if (res.IsSuccess && !string.IsNullOrWhiteSpace(res.TxId))
                     {
@@ -164,7 +186,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     if (doc.ledger_status != LedgerStatus.Registered)
                     {
                         var regRes = await _ledgerService.RegisterDocumentAsync(
-                            doc.id, doc.shipment_id, doc.document_type, doc.file_hash, doc.uploaded_by);
+                            doc.id, doc.shipment_id, doc.document_type, doc.file_hash, doc.uploaded_by, doc.data_hash);
 
                         if (!regRes.IsSuccess || string.IsNullOrWhiteSpace(regRes.TxId))
                         {
@@ -190,7 +212,6 @@ namespace ExportDocTrackerPlatform.BLL.Services
                         return (true, null);
                     }
 
-                    // If ledger already has attested state despite an error response, mark completed
                     var check = await _ledgerService.VerifyDocumentAsync(doc.id, doc.file_hash);
                     if (check.IsSuccess && check.Attested)
                     {
@@ -198,6 +219,46 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     }
 
                     return (false, attestRes.Error);
+                }
+
+                case LedgerOutboxEventType.RevokeDocument:
+                {
+                    var doc = await _documentRepository.GetByIdWithAttestedByAsync(item.entity_id);
+                    if (doc == null)
+                    {
+                        return (true, null);
+                    }
+
+                    var payload = JsonDocument.Parse(item.payload_json).RootElement;
+                    var reason = payload.TryGetProperty("reason", out var rProp) ? (rProp.GetString() ?? "Revoked") : "Revoked";
+                    var roleStr = payload.TryGetProperty("role", out var roleProp) ? roleProp.GetString() : null;
+                    var role = Enum.TryParse<UserRole>(roleStr, out var parsedRole)
+                        ? parsedRole
+                        : (doc.document_type == DocumentType.LC ? UserRole.Bank : UserRole.Admin);
+                    var revokedBy = payload.TryGetProperty("revokedBy", out var byProp) && Guid.TryParse(byProp.GetString(), out var g)
+                        ? g
+                        : (doc.attested_by ?? doc.uploaded_by);
+
+                    var res = await _ledgerService.RevokeDocumentAsync(doc.id, revokedBy, role, reason);
+                    return (res.IsSuccess, res.Error);
+                }
+
+                case LedgerOutboxEventType.SupersedeDocument:
+                {
+                    var payload = JsonDocument.Parse(item.payload_json).RootElement;
+                    var nextId = payload.TryGetProperty("supersededByDocumentId", out var p) && Guid.TryParse(p.GetString(), out var g)
+                        ? g
+                        : Guid.Empty;
+                    var res = await _ledgerService.SupersedeDocumentAsync(item.entity_id, nextId);
+                    return (res.IsSuccess, res.Error);
+                }
+
+                case LedgerOutboxEventType.ResetShipmentLoadingApproval:
+                {
+                    var payload = JsonDocument.Parse(item.payload_json).RootElement;
+                    var reason = payload.TryGetProperty("reason", out var rProp) ? (rProp.GetString() ?? "Reset") : "Reset";
+                    var res = await _ledgerService.ResetShipmentLoadingApprovalAsync(item.entity_id, reason);
+                    return (res.IsSuccess, res.Error);
                 }
 
                 case LedgerOutboxEventType.ApproveLoadingShipment:
@@ -221,24 +282,6 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 default:
                     return (true, null);
             }
-        }
-
-        private async Task AddEntryAsync(LedgerOutboxEventType eventType, Guid entityId, string payloadJson)
-        {
-            var now = DateTime.UtcNow;
-            await _outboxRepository.AddAsync(new LedgerOutbox
-            {
-                id = Guid.NewGuid(),
-                event_type = eventType,
-                entity_id = entityId,
-                payload_json = payloadJson,
-                status = LedgerOutboxStatus.Pending,
-                retry_count = 0,
-                max_retries = 8,
-                next_retry_at = now.AddSeconds(5),
-                created_at = now
-            });
-            await _outboxRepository.SaveChangesAsync();
         }
 
         private static void ApplyBackoff(LedgerOutbox item, string error)

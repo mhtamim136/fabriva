@@ -9,6 +9,11 @@ namespace ExportDocTrackerPlatform.DAL.Model
         [Key]
         public Guid id { get; set; }
 
+        public long sequence_number { get; set; }
+
+        [Required]
+        public Guid aggregate_id { get; set; }
+
         [Required]
         public LedgerOutboxEventType event_type { get; set; }
 

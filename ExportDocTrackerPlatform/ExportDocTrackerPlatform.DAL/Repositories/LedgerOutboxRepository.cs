@@ -18,15 +18,54 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             await _context.LedgerOutbox.AddAsync(item);
         }
 
+        public async Task<LedgerOutbox?> GetByIdAsync(Guid id)
+        {
+            return await _context.LedgerOutbox.FirstOrDefaultAsync(o => o.id == id);
+        }
+
         public async Task<List<LedgerOutbox>> GetDuePendingAsync(DateTime nowUtc, int batchSize = 10)
         {
-            return await _context.LedgerOutbox
+            // Head-of-line blocking per aggregate_id: only pick an event if no earlier sequence for that aggregate is still unfinished.
+            var candidates = await _context.LedgerOutbox
                 .Where(o => o.status == LedgerOutboxStatus.Pending
                     && o.retry_count < o.max_retries
                     && o.next_retry_at <= nowUtc)
-                .OrderBy(o => o.created_at)
-                .Take(batchSize)
+                .OrderBy(o => o.sequence_number)
+                .Take(batchSize * 3)
                 .ToListAsync();
+
+            var result = new List<LedgerOutbox>();
+            var blockedAggregates = new HashSet<Guid>();
+
+            foreach (var item in candidates)
+            {
+                if (result.Count >= batchSize)
+                {
+                    break;
+                }
+
+                if (blockedAggregates.Contains(item.aggregate_id))
+                {
+                    continue;
+                }
+
+                var hasEarlierUnfinished = await _context.LedgerOutbox.AnyAsync(prev =>
+                    prev.aggregate_id == item.aggregate_id
+                    && prev.sequence_number < item.sequence_number
+                    && prev.status != LedgerOutboxStatus.Completed);
+
+                if (hasEarlierUnfinished)
+                {
+                    blockedAggregates.Add(item.aggregate_id);
+                    continue;
+                }
+
+                result.Add(item);
+                // Only process one event per aggregate per batch so ordering stays deterministic even on retry backoff.
+                blockedAggregates.Add(item.aggregate_id);
+            }
+
+            return result;
         }
 
         public async Task<bool> HasActiveForEntityAsync(LedgerOutboxEventType eventType, Guid entityId)

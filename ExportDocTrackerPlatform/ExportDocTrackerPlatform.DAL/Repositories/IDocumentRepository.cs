@@ -8,7 +8,12 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         Task<Document?> GetByIdWithShipmentOrderAsync(Guid documentId, bool asNoTracking = true);
         Task<Document?> GetByIdForAttestAsync(Guid documentId);
         Task<Document?> GetByIdWithAttestedByAsync(Guid documentId);
-        Task SaveUploadedDocumentWithReplacementAsync(Guid shipmentId, DocumentType docType, Document newDoc);
+        Task<List<LedgerOutbox>> SaveUploadedDocumentWithReplacementAsync(
+            Guid shipmentId,
+            DocumentType docType,
+            Document newDoc,
+            bool isPreLoadingDoc);
+        Task AddOutboxAsync(LedgerOutbox item);
         Task AddVerificationAsync(DocumentVerification verification);
         Task SaveChangesAsync();
     }

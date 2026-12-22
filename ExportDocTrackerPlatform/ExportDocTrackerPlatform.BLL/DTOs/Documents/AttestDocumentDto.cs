@@ -8,5 +8,8 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Documents
         [Required(ErrorMessage = "Decision is required")]
         [EnumDataType(typeof(AttestStatus), ErrorMessage = "Invalid decision. Allowed values: Attested, Rejected")]
         public AttestStatus? decision { get; set; }
+
+        [MaxLength(500, ErrorMessage = "Reason cannot exceed 500 characters")]
+        public string? reason { get; set; }
     }
 }

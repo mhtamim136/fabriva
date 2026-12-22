@@ -30,10 +30,13 @@ namespace ExportDocTrackerPlatform.DAL.External
 
     public interface ILedgerService
     {
-        Task<LedgerCallResult> RegisterDocumentAsync(Guid documentId, Guid shipmentId, DocumentType documentType, string hash, Guid uploadedBy);
+        Task<LedgerCallResult> RegisterDocumentAsync(Guid documentId, Guid shipmentId, DocumentType documentType, string hash, Guid uploadedBy, string? dataHash = null);
         Task<LedgerCallResult> AttestDocumentAsync(Guid documentId, Guid attestedBy, UserRole role);
+        Task<LedgerCallResult> RevokeDocumentAsync(Guid documentId, Guid revokedBy, UserRole role, string reason);
+        Task<LedgerCallResult> SupersedeDocumentAsync(Guid documentId, Guid supersededByDocumentId);
         Task<LedgerVerifyResult> VerifyDocumentAsync(Guid documentId, string hash);
         Task<LedgerCallResult> UpdateShipmentStatusAsync(Guid shipmentId, ShipmentStatus status);
+        Task<LedgerCallResult> ResetShipmentLoadingApprovalAsync(Guid shipmentId, string reason);
         Task<LedgerHistoryResult> GetShipmentHistoryAsync(Guid shipmentId);
         Task<LedgerHistoryResult> GetDocumentHistoryAsync(Guid documentId);
         Task<bool> CheckHealthAsync(CancellationToken cancellationToken = default);

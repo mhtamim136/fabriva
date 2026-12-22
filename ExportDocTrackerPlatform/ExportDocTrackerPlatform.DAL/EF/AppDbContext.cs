@@ -192,13 +192,17 @@ namespace ExportDocTrackerPlatform.DAL.EF
             // LedgerOutbox
             modelBuilder.Entity<LedgerOutbox>(entity =>
             {
+                entity.Property(o => o.sequence_number)
+                    .ValueGeneratedOnAdd();
                 entity.Property(o => o.event_type)
                     .HasConversion<string>()
-                    .HasMaxLength(30);
+                    .HasMaxLength(40);
                 entity.Property(o => o.status)
                     .HasConversion<string>()
                     .HasMaxLength(30);
 
+                entity.HasIndex(o => o.sequence_number).IsUnique();
+                entity.HasIndex(o => new { o.aggregate_id, o.sequence_number });
                 entity.HasIndex(o => new { o.status, o.next_retry_at });
             });
         }

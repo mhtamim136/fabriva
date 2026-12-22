@@ -11,6 +11,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
     {
         private readonly IShipmentRepository _shipmentRepository;
         private readonly IExportOrderRepository _exportOrderRepository;
+        private readonly IDocumentRepository _documentRepository;
         private readonly IMapper _mapper;
         private readonly ICurrentUserService _currentUserService;
         private readonly IBuyerAccessService _buyerAccessService;
@@ -20,6 +21,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
         public ShipmentService(
             IShipmentRepository shipmentRepository,
             IExportOrderRepository exportOrderRepository,
+            IDocumentRepository documentRepository,
             IMapper mapper,
             ICurrentUserService currentUserService,
             IBuyerAccessService buyerAccessService,
@@ -28,6 +30,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
         {
             _shipmentRepository = shipmentRepository;
             _exportOrderRepository = exportOrderRepository;
+            _documentRepository = documentRepository;
             _mapper = mapper;
             _currentUserService = currentUserService;
             _buyerAccessService = buyerAccessService;
@@ -81,6 +84,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             shipment.vessel = string.IsNullOrWhiteSpace(dto.vessel) ? null : dto.vessel.Trim();
             shipment.port_of_loading = string.IsNullOrWhiteSpace(dto.port_of_loading) ? null : dto.port_of_loading.Trim();
             shipment.port_of_discharge = string.IsNullOrWhiteSpace(dto.port_of_discharge) ? null : dto.port_of_discharge.Trim();
+            shipment.shipment_amount = dto.shipment_amount;
             shipment.status = ShipmentStatus.Created;
 
             foreach (var docType in Enum.GetValues<DocumentType>())
@@ -165,7 +169,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.BadRequest, "Shipment status cannot be updated via PUT; use /approve-loading, /dispatch, or /deliver endpoints.");
             }
 
-            var shipment = await _shipmentRepository.GetByIdWithDetailsAsync(id, asNoTracking: false);
+            var shipment = await _shipmentRepository.GetByIdWithDetailsAsync(id, includeActiveDocs: true, asNoTracking: false);
             if (shipment == null)
             {
                 return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.NotFound, "Shipment not found.");
@@ -182,15 +186,43 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             var normalizedBl = string.IsNullOrWhiteSpace(dto.bl_number) ? null : dto.bl_number.Trim();
+            var normalizedVessel = string.IsNullOrWhiteSpace(dto.vessel) ? null : dto.vessel.Trim();
+            var normalizedPol = string.IsNullOrWhiteSpace(dto.port_of_loading) ? null : dto.port_of_loading.Trim();
+            var normalizedPod = string.IsNullOrWhiteSpace(dto.port_of_discharge) ? null : dto.port_of_discharge.Trim();
+
+            var blAttested = shipment.Documents.Any(d =>
+                !d.is_replaced && d.document_type == DocumentType.BillOfLading && d.attest_status == AttestStatus.Attested);
+
+            if (blAttested && !string.Equals(shipment.bl_number, normalizedBl, StringComparison.Ordinal))
+            {
+                return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot change bl_number after the Bill of Lading has been attested.");
+            }
+
+            if (shipment.status == ShipmentStatus.LoadingApproved)
+            {
+                var preLoadFieldChanged =
+                    !string.Equals(shipment.vessel, normalizedVessel, StringComparison.Ordinal)
+                    || !string.Equals(shipment.port_of_loading, normalizedPol, StringComparison.Ordinal)
+                    || !string.Equals(shipment.port_of_discharge, normalizedPod, StringComparison.Ordinal)
+                    || (dto.etd.HasValue && dto.etd != shipment.etd)
+                    || dto.shipment_amount != shipment.shipment_amount;
+
+                if (preLoadFieldChanged)
+                {
+                    return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot modify vessel, ports, ETD, or shipment_amount after loading has been approved. Only bl_number may be set prior to B/L attestation.");
+                }
+            }
+
             if (normalizedBl != null && await _shipmentRepository.ExistsByBlNumberAsync(normalizedBl, excludeShipmentId: id))
             {
                 return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Conflict, "A shipment with this BL number already exists.");
             }
 
             shipment.bl_number = normalizedBl;
-            shipment.vessel = string.IsNullOrWhiteSpace(dto.vessel) ? null : dto.vessel.Trim();
-            shipment.port_of_loading = string.IsNullOrWhiteSpace(dto.port_of_loading) ? null : dto.port_of_loading.Trim();
-            shipment.port_of_discharge = string.IsNullOrWhiteSpace(dto.port_of_discharge) ? null : dto.port_of_discharge.Trim();
+            shipment.vessel = normalizedVessel;
+            shipment.port_of_loading = normalizedPol;
+            shipment.port_of_discharge = normalizedPod;
+            shipment.shipment_amount = dto.shipment_amount;
             if (dto.etd.HasValue)
             {
                 shipment.etd = dto.etd.Value;
@@ -201,12 +233,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return ServiceResult<ShipmentDto>.Success(_mapper.Map<ShipmentDto>(shipment), ServiceStatusCodes.Ok, "Shipment updated successfully.");
         }
 
-        private static readonly DocumentType[] PreLoadingDocTypes =
+        // UCP 600 alignment: CertificateOfOrigin & BillOfLading are post-loading / final dispatch gate documents.
+        public static readonly DocumentType[] PreLoadingDocTypes =
         {
             DocumentType.LC,
             DocumentType.CommercialInvoice,
-            DocumentType.PackingList,
-            DocumentType.CertificateOfOrigin
+            DocumentType.PackingList
         };
 
         public async Task<ServiceResult<ApproveLoadingResultDto>> ApproveLoadingAsync(Guid id)
@@ -263,12 +295,19 @@ namespace ExportDocTrackerPlatform.BLL.Services
             {
                 shipment.ExportOrder.status = OrderStatus.InProduction;
             }
+
+            var approveOutbox = _outboxService.BuildEntry(
+                LedgerOutboxEventType.ApproveLoadingShipment,
+                shipment.id,
+                shipment.id,
+                JsonSerializer.Serialize(new { status = ShipmentStatus.LoadingApproved.ToString() }));
+            await _documentRepository.AddOutboxAsync(approveOutbox);
             await _shipmentRepository.SaveChangesAsync();
 
             var ledgerResult = await _ledgerService.UpdateShipmentStatusAsync(shipment.id, ShipmentStatus.LoadingApproved);
-            if (!ledgerResult.IsSuccess)
+            if (ledgerResult.IsSuccess)
             {
-                await _outboxService.EnqueueShipmentStatusAsync(shipment.id, ShipmentStatus.LoadingApproved);
+                await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.ApproveLoadingShipment, shipment.id);
             }
 
             var okDto = new ApproveLoadingResultDto
@@ -317,7 +356,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     shipment_status = shipment.status,
                     order_status = shipment.ExportOrder!.status,
                     message = missing.Count > 0
-                        ? $"Dispatch blocked: approve loading first after the 4 pre-loading documents are attested ({missing.Count} document(s) pending)."
+                        ? $"Dispatch blocked: approve loading first after the 3 pre-loading documents (LC, CommercialInvoice, PackingList) are attested ({missing.Count} document(s) pending)."
                         : "Loading approval required first (/approve-loading) before final dispatch.",
                     missing_documents = missing
                 };
@@ -358,12 +397,19 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
             shipment.status = ShipmentStatus.Dispatched;
             shipment.ExportOrder!.status = OrderStatus.Shipped;
+
+            var dispatchOutbox = _outboxService.BuildEntry(
+                LedgerOutboxEventType.DispatchShipment,
+                shipment.id,
+                shipment.id,
+                JsonSerializer.Serialize(new { status = ShipmentStatus.Dispatched.ToString() }));
+            await _documentRepository.AddOutboxAsync(dispatchOutbox);
             await _shipmentRepository.SaveChangesAsync();
 
             var ledgerResult = await _ledgerService.UpdateShipmentStatusAsync(shipment.id, ShipmentStatus.Dispatched);
-            if (!ledgerResult.IsSuccess)
+            if (ledgerResult.IsSuccess)
             {
-                await _outboxService.EnqueueShipmentStatusAsync(shipment.id, ShipmentStatus.Dispatched);
+                await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.DispatchShipment, shipment.id);
             }
 
             var successDto = new DispatchResultDto
@@ -437,12 +483,18 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 shipment.ExportOrder.status = OrderStatus.Delivered;
             }
 
+            var deliverOutbox = _outboxService.BuildEntry(
+                LedgerOutboxEventType.DeliverShipment,
+                shipment.id,
+                shipment.id,
+                JsonSerializer.Serialize(new { status = ShipmentStatus.Delivered.ToString() }));
+            await _documentRepository.AddOutboxAsync(deliverOutbox);
             await _shipmentRepository.SaveChangesAsync();
 
             var deliverLedger = await _ledgerService.UpdateShipmentStatusAsync(shipment.id, ShipmentStatus.Delivered);
-            if (!deliverLedger.IsSuccess)
+            if (deliverLedger.IsSuccess)
             {
-                await _outboxService.EnqueueShipmentStatusAsync(shipment.id, ShipmentStatus.Delivered);
+                await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.DeliverShipment, shipment.id);
             }
 
             return ServiceResult<ShipmentDto>.Success(_mapper.Map<ShipmentDto>(shipment), ServiceStatusCodes.Ok, "Shipment marked as Delivered.");

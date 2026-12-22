@@ -19,6 +19,9 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Shipments
 
         public DateTime? etd { get; set; }
 
+        [Range(typeof(decimal), "0.01", "999999999999999.99", ErrorMessage = "Shipment amount must be greater than 0")]
+        public decimal? shipment_amount { get; set; }
+
         [EnumDataType(typeof(ShipmentStatus), ErrorMessage = "Invalid shipment status")]
         public ShipmentStatus? status { get; set; }
     }

@@ -174,9 +174,10 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 content_check_note = contentCheck.Note
             };
 
+            var isPreLoadingDoc = ShipmentService.PreLoadingDocTypes.Contains(docType);
             try
             {
-                await _documentRepository.SaveUploadedDocumentWithReplacementAsync(shipmentId, docType, newDoc);
+                await _documentRepository.SaveUploadedDocumentWithReplacementAsync(shipmentId, docType, newDoc, isPreLoadingDoc);
             }
             catch
             {
@@ -189,17 +190,15 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 newDoc.shipment_id,
                 newDoc.document_type,
                 newDoc.file_hash,
-                newDoc.uploaded_by);
+                newDoc.uploaded_by,
+                newDoc.data_hash);
 
             if (ledgerRes.IsSuccess && !string.IsNullOrWhiteSpace(ledgerRes.TxId))
             {
                 newDoc.ledger_tx_id = ledgerRes.TxId;
                 newDoc.ledger_status = LedgerStatus.Registered;
                 await _documentRepository.SaveChangesAsync();
-            }
-            else
-            {
-                await _outboxService.EnqueueRegisterDocumentAsync(newDoc);
+                await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.RegisterDocument, newDoc.id);
             }
 
             return ServiceResult<DocumentDto>.Success(
@@ -297,11 +296,6 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.NotFound, "Document not found.");
             }
 
-            if (doc.Shipment?.ExportOrder != null && !await _buyerAccessService.CanCurrentUserMutateOrderAsync(doc.Shipment.ExportOrder))
-            {
-                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only retry ledger sync for your own shipments.");
-            }
-
             if (doc.is_replaced)
             {
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot attest a replaced document. Please attest the latest active document.");
@@ -338,6 +332,14 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             var decision = dto.decision.Value;
+            if (decision == AttestStatus.Superseded)
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "Decision must be Attested or Rejected.");
+            }
+            if (decision == AttestStatus.Rejected && string.IsNullOrWhiteSpace(dto.reason))
+            {
+                return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.BadRequest, "A rejection reason is required when rejecting a document.");
+            }
             if (doc.attest_status == AttestStatus.Attested && decision == AttestStatus.Attested)
             {
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Document has already been attested.");
@@ -346,6 +348,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             doc.attest_status = decision;
             doc.attested_by = currentUser.id;
             doc.attested_at = DateTime.UtcNow;
+            doc.rejection_reason = decision == AttestStatus.Rejected ? dto.reason!.Trim() : null;
 
             var checklistRow = doc.Shipment.ShipmentDocuments
                 .FirstOrDefault(sd => sd.document_type == doc.document_type && sd.document_id == doc.id);
@@ -357,12 +360,88 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     : ChecklistStatus.Uploaded;
             }
 
+            var resetLoading = false;
+            if (decision == AttestStatus.Rejected
+                && doc.Shipment.status == ShipmentStatus.LoadingApproved
+                && ShipmentService.PreLoadingDocTypes.Contains(doc.document_type))
+            {
+                doc.Shipment.status = ShipmentStatus.Created;
+                doc.Shipment.loading_approved_at = null;
+                doc.Shipment.loading_approved_by = null;
+                resetLoading = true;
+                await _documentRepository.AddOutboxAsync(_outboxService.BuildEntry(
+                    LedgerOutboxEventType.ResetShipmentLoadingApproval,
+                    doc.shipment_id,
+                    doc.shipment_id,
+                    System.Text.Json.JsonSerializer.Serialize(new { reason = $"Pre-loading document {doc.document_type} rejected." })));
+            }
+
+            if (decision == AttestStatus.Rejected)
+            {
+                await _documentRepository.AddOutboxAsync(_outboxService.BuildEntry(
+                    LedgerOutboxEventType.RevokeDocument,
+                    doc.shipment_id,
+                    doc.id,
+                    System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        revokedBy = currentUser.id,
+                        role = currentUser.role.ToString(),
+                        reason = doc.rejection_reason
+                    })));
+            }
+            else
+            {
+                if (doc.ledger_status != LedgerStatus.Registered)
+                {
+                    await _documentRepository.AddOutboxAsync(_outboxService.BuildEntry(
+                        LedgerOutboxEventType.RegisterDocument,
+                        doc.shipment_id,
+                        doc.id,
+                        System.Text.Json.JsonSerializer.Serialize(new
+                        {
+                            shipmentId = doc.shipment_id,
+                            documentType = doc.document_type.ToString(),
+                            fileHash = doc.file_hash,
+                            dataHash = doc.data_hash,
+                            uploadedBy = doc.uploaded_by
+                        })));
+                }
+
+                await _documentRepository.AddOutboxAsync(_outboxService.BuildEntry(
+                    LedgerOutboxEventType.AttestDocument,
+                    doc.shipment_id,
+                    doc.id,
+                    System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        attestedBy = currentUser.id,
+                        role = currentUser.role.ToString()
+                    })));
+            }
+
             await _documentRepository.SaveChangesAsync();
 
             string message;
             if (decision == AttestStatus.Rejected)
             {
-                message = "Document rejected. Checklist remains Uploaded until replaced or re-attested.";
+                var revokeRes = await _ledgerService.RevokeDocumentAsync(doc.id, currentUser.id, currentUser.role, doc.rejection_reason!);
+                if (revokeRes.IsSuccess)
+                {
+                    await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.RevokeDocument, doc.id);
+                }
+
+                if (resetLoading)
+                {
+                    var resetRes = await _ledgerService.ResetShipmentLoadingApprovalAsync(doc.shipment_id, $"Pre-loading document {doc.document_type} rejected.");
+                    if (resetRes.IsSuccess)
+                    {
+                        await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.ResetShipmentLoadingApproval, doc.shipment_id);
+                    }
+                    message = "Document rejected and shipment loading approval reset to Created.";
+                }
+                else
+                {
+                    message = "Document rejected. Checklist remains Uploaded until replaced or re-attested.";
+                }
             }
             else
             {
@@ -373,7 +452,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
                         doc.shipment_id,
                         doc.document_type,
                         doc.file_hash,
-                        doc.uploaded_by);
+                        doc.uploaded_by,
+                        doc.data_hash);
 
                     if (regRes.IsSuccess && !string.IsNullOrWhiteSpace(regRes.TxId))
                     {
@@ -381,10 +461,6 @@ namespace ExportDocTrackerPlatform.BLL.Services
                         doc.ledger_status = LedgerStatus.Registered;
                         await _documentRepository.SaveChangesAsync();
                         await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.RegisterDocument, doc.id);
-                    }
-                    else
-                    {
-                        await _outboxService.EnqueueRegisterDocumentAsync(doc);
                     }
                 }
 
@@ -395,17 +471,16 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     {
                         doc.attest_tx_id = attestRes.TxId;
                         await _documentRepository.SaveChangesAsync();
+                        await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.AttestDocument, doc.id);
                         message = "Document attested and recorded on ledger.";
                     }
                     else
                     {
-                        await _outboxService.EnqueueAttestDocumentAsync(doc.id, currentUser.id, currentUser.role);
                         message = "Document attested in SQL (queued for automatic ledger sync).";
                     }
                 }
                 else
                 {
-                    await _outboxService.EnqueueAttestDocumentAsync(doc.id, currentUser.id, currentUser.role);
                     message = "Document attested in SQL (queued for automatic ledger sync).";
                 }
             }
@@ -484,20 +559,32 @@ namespace ExportDocTrackerPlatform.BLL.Services
             VerificationStatus status;
             string message;
 
-            if (!hashMatches)
+            if (doc.is_replaced)
             {
-                status = VerificationStatus.Tampered;
-                message = "Tampered — uploaded file hash does not match the recorded hash.";
+                status = VerificationStatus.Superseded;
+                message = "Superseded — this document version has been replaced by a newer upload.";
+                attested = false;
+                attestedBy = null;
+            }
+            else if (!hashMatches)
+            {
+                status = VerificationStatus.IntegrityMismatch;
+                message = "Integrity mismatch — uploaded file hash does not match the recorded hash.";
             }
             else if (!attested)
             {
                 status = VerificationStatus.NotAttested;
-                message = "Hash matches, but document is not attested yet.";
+                message = "Hash matches, but document is not attested or has been revoked/rejected.";
+            }
+            else if (ledgerVerify != null && ledgerVerify.IsSuccess)
+            {
+                status = VerificationStatus.VerifiedOnLedger;
+                message = "Verified on ledger — genuine and attested document.";
             }
             else
             {
-                status = VerificationStatus.Verified;
-                message = "Verified — genuine and attested document.";
+                status = VerificationStatus.LedgerUnavailable_CacheOnly;
+                message = "Ledger unavailable — SQL cache hash matches, but cryptographic ledger confirmation could not be completed.";
             }
 
             var verification = new DocumentVerification

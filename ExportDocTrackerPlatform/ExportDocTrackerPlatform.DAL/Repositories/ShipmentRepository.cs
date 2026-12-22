@@ -87,6 +87,14 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 && s.status != ShipmentStatus.Delivered);
         }
 
+        public async Task<bool> HasLockedShipmentForOrderAsync(Guid exportOrderId)
+        {
+            return await _context.Shipments.AnyAsync(s =>
+                s.export_order_id == exportOrderId
+                && (s.status >= ShipmentStatus.LoadingApproved
+                    || s.Documents.Any(d => !d.is_replaced && d.attest_status == AttestStatus.Attested)));
+        }
+
         public async Task AddAsync(Shipment shipment)
         {
             await _context.Shipments.AddAsync(shipment);

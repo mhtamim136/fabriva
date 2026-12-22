@@ -121,9 +121,16 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.Property<Guid?>("attested_by")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("canonical_data_json")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("content_check_note")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("data_hash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<string>("document_type")
                         .IsRequired()
@@ -156,6 +163,10 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.Property<string>("ledger_tx_id")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("rejection_reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<bool>("requires_manual_review")
                         .HasColumnType("bit");
@@ -286,6 +297,9 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("aggregate_id")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime?>("completed_at")
                         .HasColumnType("datetime2");
 
@@ -297,8 +311,8 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
 
                     b.Property<string>("event_type")
                         .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("nvarchar(30)");
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<string>("last_error")
                         .HasMaxLength(1000)
@@ -318,12 +332,23 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.Property<int>("retry_count")
                         .HasColumnType("int");
 
+                    b.Property<long>("sequence_number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("sequence_number"));
+
                     b.Property<string>("status")
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
                     b.HasKey("id");
+
+                    b.HasIndex("sequence_number")
+                        .IsUnique();
+
+                    b.HasIndex("aggregate_id", "sequence_number");
 
                     b.HasIndex("status", "next_retry_at");
 
@@ -359,6 +384,9 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.Property<string>("port_of_loading")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal?>("shipment_amount")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("shipment_number")
                         .IsRequired()

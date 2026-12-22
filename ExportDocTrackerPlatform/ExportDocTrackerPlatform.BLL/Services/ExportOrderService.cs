@@ -9,6 +9,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
     public class ExportOrderService : IExportOrderService
     {
         private readonly IExportOrderRepository _exportOrderRepository;
+        private readonly IShipmentRepository _shipmentRepository;
         private readonly IBuyerRepository _buyerRepository;
         private readonly IBankRepository _bankRepository;
         private readonly ISwiftAdvisoryService _swiftService;
@@ -18,6 +19,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
         public ExportOrderService(
             IExportOrderRepository exportOrderRepository,
+            IShipmentRepository shipmentRepository,
             IBuyerRepository buyerRepository,
             IBankRepository bankRepository,
             ISwiftAdvisoryService swiftService,
@@ -26,6 +28,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             IBuyerAccessService buyerAccessService)
         {
             _exportOrderRepository = exportOrderRepository;
+            _shipmentRepository = shipmentRepository;
             _buyerRepository = buyerRepository;
             _bankRepository = bankRepository;
             _swiftService = swiftService;
@@ -205,6 +208,17 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             var normalizedDescription = dto.product_description.Trim();
+            var contractFieldChanged =
+                !string.Equals(order.product_description, normalizedDescription, StringComparison.Ordinal)
+                || order.quantity != dto.quantity
+                || order.total_amount != dto.total_amount;
+
+            if (contractFieldChanged && await _shipmentRepository.HasLockedShipmentForOrderAsync(order.id))
+            {
+                return ServiceResult<ExportOrderDto>.Fail(
+                    ServiceStatusCodes.Conflict,
+                    "Cannot modify order amount, quantity, or description after a document has been attested or loading has been approved.");
+            }
             if (normalizedDescription.Length < 2)
             {
                 return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.BadRequest, "Product description must be at least 2 non-whitespace characters.");

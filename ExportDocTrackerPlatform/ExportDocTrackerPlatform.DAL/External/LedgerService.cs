@@ -21,7 +21,7 @@ namespace ExportDocTrackerPlatform.DAL.External
 
         private bool IsEnabled => _configuration.GetValue<bool>("Ledger:Enabled", false);
 
-        public Task<LedgerCallResult> RegisterDocumentAsync(Guid documentId, Guid shipmentId, DocumentType documentType, string hash, Guid uploadedBy)
+        public Task<LedgerCallResult> RegisterDocumentAsync(Guid documentId, Guid shipmentId, DocumentType documentType, string hash, Guid uploadedBy, string? dataHash = null)
         {
             var payload = new
             {
@@ -29,6 +29,7 @@ namespace ExportDocTrackerPlatform.DAL.External
                 shipmentId = shipmentId.ToString(),
                 documentType = documentType.ToString(),
                 hash,
+                dataHash = dataHash ?? string.Empty,
                 uploadedBy = uploadedBy.ToString()
             };
 
@@ -46,6 +47,28 @@ namespace ExportDocTrackerPlatform.DAL.External
             return PostForTxAsync($"/ledger/documents/{documentId}/attest", payload);
         }
 
+        public Task<LedgerCallResult> RevokeDocumentAsync(Guid documentId, Guid revokedBy, UserRole role, string reason)
+        {
+            var payload = new
+            {
+                revokedBy = revokedBy.ToString(),
+                role = role.ToString(),
+                reason
+            };
+
+            return PostForTxAsync($"/ledger/documents/{documentId}/revoke", payload);
+        }
+
+        public Task<LedgerCallResult> SupersedeDocumentAsync(Guid documentId, Guid supersededByDocumentId)
+        {
+            var payload = new
+            {
+                supersededByDocumentId = supersededByDocumentId.ToString()
+            };
+
+            return PostForTxAsync($"/ledger/documents/{documentId}/supersede", payload);
+        }
+
         public Task<LedgerCallResult> UpdateShipmentStatusAsync(Guid shipmentId, ShipmentStatus status)
         {
             var payload = new
@@ -54,6 +77,16 @@ namespace ExportDocTrackerPlatform.DAL.External
             };
 
             return PostForTxAsync($"/ledger/shipments/{shipmentId}/status", payload);
+        }
+
+        public Task<LedgerCallResult> ResetShipmentLoadingApprovalAsync(Guid shipmentId, string reason)
+        {
+            var payload = new
+            {
+                reason
+            };
+
+            return PostForTxAsync($"/ledger/shipments/{shipmentId}/reset-loading", payload);
         }
 
         public async Task<LedgerVerifyResult> VerifyDocumentAsync(Guid documentId, string hash)

@@ -25,5 +25,8 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Shipments
         public string? port_of_discharge { get; set; }
 
         public DateTime? etd { get; set; }
+
+        [Range(typeof(decimal), "0.01", "999999999999999.99", ErrorMessage = "Shipment amount must be greater than 0")]
+        public decimal? shipment_amount { get; set; }
     }
 }

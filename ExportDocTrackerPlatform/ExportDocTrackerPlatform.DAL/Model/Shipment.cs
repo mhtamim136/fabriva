@@ -31,6 +31,9 @@ namespace ExportDocTrackerPlatform.DAL.Model
 
         public DateTime? etd { get; set; }
 
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal? shipment_amount { get; set; }
+
         public ShipmentStatus status { get; set; } = ShipmentStatus.Created;
 
         public DateTime? loading_approved_at { get; set; }

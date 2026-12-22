@@ -13,6 +13,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         Task<bool> ExistsByShipmentNumberAsync(string shipmentNumber);
         Task<bool> ExistsByBlNumberAsync(string blNumber, Guid? excludeShipmentId = null);
         Task<bool> HasUndeliveredSiblingsAsync(Guid exportOrderId, Guid excludeShipmentId);
+        Task<bool> HasLockedShipmentForOrderAsync(Guid exportOrderId);
         Task AddAsync(Shipment shipment);
         Task SaveChangesAsync();
     }

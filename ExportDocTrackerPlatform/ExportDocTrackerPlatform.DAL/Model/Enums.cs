@@ -44,7 +44,16 @@
     {
         Pending,
         Attested,
-        Rejected
+        Rejected,
+        Superseded
+    }
+
+    public enum PrecheckStatus
+    {
+        NotRun,
+        Passed,
+        Failed,
+        NeedsReview
     }
 
     public enum ChecklistStatus
@@ -56,18 +65,24 @@
 
     public enum VerificationStatus
     {
-        Verified,
-        Tampered,
-        NotAttested
+        VerifiedOnLedger,
+        LedgerUnavailable_CacheOnly,
+        IntegrityMismatch,
+        NotAttested,
+        Superseded
     }
 
     public enum LedgerOutboxEventType
     {
         RegisterDocument,
         AttestDocument,
+        RevokeDocument,
+        SupersedeDocument,
         ApproveLoadingShipment,
+        ResetShipmentLoadingApproval,
         DispatchShipment,
-        DeliverShipment
+        DeliverShipment,
+        AnchorLC
     }
 
     public enum BankType

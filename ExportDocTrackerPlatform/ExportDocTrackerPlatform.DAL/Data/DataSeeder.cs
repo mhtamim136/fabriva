@@ -333,6 +333,7 @@ namespace ExportDocTrackerPlatform.DAL.Data
                         context.LedgerOutbox.Add(new LedgerOutbox
                         {
                             id = Guid.NewGuid(),
+                            aggregate_id = doc.shipment_id,
                             event_type = LedgerOutboxEventType.RegisterDocument,
                             entity_id = doc.id,
                             payload_json = JsonSerializer.Serialize(new
@@ -360,6 +361,7 @@ namespace ExportDocTrackerPlatform.DAL.Data
                         context.LedgerOutbox.Add(new LedgerOutbox
                         {
                             id = Guid.NewGuid(),
+                            aggregate_id = doc.shipment_id,
                             event_type = LedgerOutboxEventType.AttestDocument,
                             entity_id = doc.id,
                             payload_json = JsonSerializer.Serialize(new

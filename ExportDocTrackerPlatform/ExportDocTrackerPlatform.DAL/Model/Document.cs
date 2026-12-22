@@ -49,6 +49,14 @@ namespace ExportDocTrackerPlatform.DAL.Model
 
         public DateTime? attested_at { get; set; }
 
+        [MaxLength(500)]
+        public string? rejection_reason { get; set; }
+
+        [MaxLength(64)]
+        public string? data_hash { get; set; }
+
+        public string? canonical_data_json { get; set; }
+
         public bool is_replaced { get; set; } = false;
 
         public bool requires_manual_review { get; set; } = false;
