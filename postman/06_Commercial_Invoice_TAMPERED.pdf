@@ -21,7 +21,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents 8 0 R >>
 endobj
 8 0 obj
-<< /Length 7925 >>
+<< /Length 7929 >>
 stream
 0.88 0.88 0.88 rg
 BT /F2 62 Tf 0.848 0.5299 -0.5299 0.848 95 300 Tm (SPECIMEN) Tj ET
@@ -101,7 +101,7 @@ BT /F1 9 Tf 41 601 Td (Road, Gazipur ICD) Tj ET
 0.32 0.32 0.32 rg
 BT /F2 6.3 Tf 171 614 Td (9  VESSEL / VOYAGE) Tj ET
 0 0 0 rg
-BT /F1 8.2 Tf 171 601 Td (Bangladesh Express 651E) Tj ET
+BT /F1 8.2 Tf 171 601 Td (MSC Bangladesh Express 651E) Tj ET
 0.25 0.25 0.25 RG
 0.6 w 298 584 130 40 re S
 0.32 0.32 0.32 rg
@@ -302,5 +302,5 @@ xref
 trailer
 << /Size 9 /Root 1 0 R >>
 startxref
-8534
+8538
 %%EOF
