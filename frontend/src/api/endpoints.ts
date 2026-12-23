@@ -19,22 +19,50 @@ import type {
   VerifyDocumentResultDto,
 } from '../types/api';
 
+export async function fetchAllPages<T>(
+  fetchPage: (page: number, pageSize: number) => Promise<PagedResultDto<T>>,
+  pageSize = 100,
+): Promise<T[]> {
+  const first = await fetchPage(1, pageSize);
+  const all = [...first.items];
+  const totalPages = Math.min(first.totalPages || 1, 50);
+  for (let p = 2; p <= totalPages; p++) {
+    const next = await fetchPage(p, pageSize);
+    all.push(...next.items);
+  }
+  return all;
+}
+
 export const authApi = {
   login: (payload: { email: string; password: string; totp_code?: string }) =>
     apiRequest<{ message: string; user: UserDto }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  setupTwoFactor: () =>
+  setupTwoFactor: (password: string) =>
     apiRequest<{ message: string; secret: string; otpauth_uri: string; already_enabled: boolean }>(
       '/api/auth/2fa/setup',
-      { method: 'POST' },
+      {
+        method: 'POST',
+        body: JSON.stringify({ password }),
+      },
     ),
-  enableTwoFactor: (code: string) =>
-    apiRequest<{ message: string; two_factor_enabled: boolean }>('/api/auth/2fa/enable', {
-      method: 'POST',
-      body: JSON.stringify({ code }),
-    }),
+  enableTwoFactor: (password: string, code: string) =>
+    apiRequest<{ message: string; two_factor_enabled: boolean; recovery_codes?: string[] }>(
+      '/api/auth/2fa/enable',
+      {
+        method: 'POST',
+        body: JSON.stringify({ password, code }),
+      },
+    ),
+  recoverTwoFactor: (email: string, password: string, recovery_code: string) =>
+    apiRequest<{ message: string; user: UserDto; remaining_recovery_codes: number }>(
+      '/api/auth/2fa/recover',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email, password, recovery_code }),
+      },
+    ),
   disableTwoFactor: (password: string, code: string) =>
     apiRequest<{ message: string; two_factor_enabled: boolean }>('/api/auth/2fa/disable', {
       method: 'POST',
@@ -153,6 +181,7 @@ export const buyersApi = {
   getById: (id: string) => apiRequest<BuyerDto>(`/api/buyers/${id}`),
   create: (payload: {
     user_id: string | null;
+    exporter_user_id?: string | null;
     name: string;
     country: string;
     email: string;
@@ -166,6 +195,7 @@ export const buyersApi = {
     id: string,
     payload: {
       user_id: string | null;
+      exporter_user_id?: string | null;
       name: string;
       country: string;
       email: string;

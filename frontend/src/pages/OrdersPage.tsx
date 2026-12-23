@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus } from 'lucide-react';
 import { ApiError } from '../api/client';
-import { buyersApi, banksApi, ordersApi } from '../api/endpoints';
+import { buyersApi, banksApi, fetchAllPages, ordersApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/ToastProvider';
 import { PaginationBar } from '../components/PaginationBar';
@@ -56,21 +56,19 @@ export function OrdersPage() {
     queryFn: () => ordersApi.getAll(page, pageSize, undefined, statusFilter === 'All' ? undefined : statusFilter),
   });
 
-  const { data: pagedBuyers } = useQuery({
-    queryKey: ['buyers', 1, 100],
-    queryFn: () => buyersApi.getAll(1, 100),
+  const { data: buyers = [] } = useQuery({
+    queryKey: ['buyers', 'all'],
+    queryFn: () => fetchAllPages(buyersApi.getAll),
     enabled: canMutate,
   });
 
-  const { data: pagedBanks } = useQuery({
-    queryKey: ['banks', 1, 100],
-    queryFn: () => banksApi.getAll(1, 100),
+  const { data: banks = [] } = useQuery({
+    queryKey: ['banks', 'all'],
+    queryFn: () => fetchAllPages(banksApi.getAll),
     enabled: canMutate,
   });
 
   const orders = pagedOrders?.items ?? [];
-  const buyers = pagedBuyers?.items ?? [];
-  const banks = pagedBanks?.items ?? [];
 
   const domesticBanks = banks.filter((b) => b.bank_type === 'AdvisingDomestic');
 
@@ -337,9 +335,9 @@ export function OrdersPage() {
           {!editing && (
             <>
               <div>
-                <FieldLabel label="Advising Bank (Domestic)" />
-                <Select value={advisingBankId} onChange={(e) => setAdvisingBankId(e.target.value)}>
-                  <option value="">Default advising bank...</option>
+                <FieldLabel label="Advising Bank (Domestic)" required />
+                <Select required value={advisingBankId} onChange={(e) => setAdvisingBankId(e.target.value)}>
+                  <option value="">Select advising bank...</option>
                   {domesticBanks.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name} ({b.swift_bic})

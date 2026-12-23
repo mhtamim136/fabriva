@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Anchor, ArrowRight, Plus, Search } from 'lucide-react';
 import { ApiError } from '../api/client';
-import { ordersApi, shipmentsApi } from '../api/endpoints';
+import { fetchAllPages, ordersApi, shipmentsApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { ComplianceBar, RouteTrack } from '../components/RouteTrack';
 import { PaginationBar } from '../components/PaginationBar';
@@ -49,14 +49,13 @@ export function ShipmentsPage() {
     queryFn: () => shipmentsApi.getAll(page, pageSize, search, statusFilter === 'All' ? undefined : statusFilter),
   });
 
-  const { data: pagedOrders } = useQuery({
-    queryKey: ['orders', 1, 100],
-    queryFn: () => ordersApi.getAll(1, 100),
+  const { data: orders = [] } = useQuery({
+    queryKey: ['orders', 'all'],
+    queryFn: () => fetchAllPages(ordersApi.getAll),
     enabled: canCreate,
   });
 
   const shipments = pagedShipments?.items ?? [];
-  const orders = pagedOrders?.items ?? [];
 
   const eligibleOrders = orders.filter((o) => o.status !== 'Delivered');
 

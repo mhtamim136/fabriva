@@ -8,6 +8,7 @@ interface AuthContextValue {
   user: UserDto | null;
   loading: boolean;
   login: (email: string, password: string, totpCode?: string) => Promise<UserDto>;
+  recoverTwoFactor: (email: string, password: string, recoveryCode: string) => Promise<{ user: UserDto; remaining_recovery_codes: number }>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
 }
@@ -49,6 +50,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return res.user;
   };
 
+  const recoverTwoFactor = async (email: string, password: string, recoveryCode: string) => {
+    const res = await authApi.recoverTwoFactor(email, password, recoveryCode.trim());
+    queryClient.clear();
+    setUser(res.user);
+    return { user: res.user, remaining_recovery_codes: res.remaining_recovery_codes };
+  };
+
   const logout = async () => {
     try {
       await authApi.logout();
@@ -59,7 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, refreshMe }}>
+    <AuthContext.Provider value={{ user, loading, login, recoverTwoFactor, logout, refreshMe }}>
       {children}
     </AuthContext.Provider>
   );

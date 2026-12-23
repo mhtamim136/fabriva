@@ -20,7 +20,7 @@ import { formatDate, getTimeGreeting } from '../lib/utils';
 
 const JOURNEY_STEPS = [
   { label: '1. Book Order', who: 'Exporter', role: 'Exporter', icon: Package },
-  { label: '2. Upload 5 PDFs', who: 'Exporter', role: 'Exporter', icon: Ship },
+  { label: '2. Anchor LC & PDFs', who: 'Bank & Exporter', role: 'BankExporter', icon: Ship },
   { label: '3. Bank & Port OK', who: 'Bank & Admin', role: 'BankAdmin', icon: Landmark },
   { label: '4. Verify & Deliver', who: 'Buyer', role: 'Buyer', icon: FileCheck2 },
 ];
@@ -28,7 +28,8 @@ const JOURNEY_STEPS = [
 export function DashboardPage() {
   const { user } = useAuth();
   const canViewBuyers = user?.role === 'Exporter' || user?.role === 'Admin';
-  const canViewOrders = user?.role === 'Exporter' || user?.role === 'Buyer' || user?.role === 'Admin';
+  const canViewOrders =
+    user?.role === 'Exporter' || user?.role === 'Buyer' || user?.role === 'Admin' || user?.role === 'Bank';
 
   const summaryQuery = useQuery({
     queryKey: ['dashboard-summary'],
@@ -93,7 +94,7 @@ export function DashboardPage() {
 
   const queueTitle =
     user?.role === 'Bank'
-      ? 'Waiting for Bank LC Approval'
+      ? 'Waiting for Bank Review (LC / CI / PL)'
       : user?.role === 'Admin'
         ? 'Waiting for Port Authority Approval'
         : user?.role === 'Buyer'
@@ -332,12 +333,12 @@ export function DashboardPage() {
             <div className="font-semibold text-slate-900">Your Role Responsibilities</div>
             <p className="leading-relaxed">
               {user?.role === 'Exporter'
-                ? 'Manage buyers and export orders, upload all 5 shipping PDFs, and dispatch shipments once every document is approved.'
+                ? 'Manage buyers and export orders, upload Commercial Invoice, Packing List, Bill of Lading, and Certificate of Origin PDFs, and dispatch shipments once all 5 documents are attested.'
                 : user?.role === 'Bank'
-                  ? 'Review uploaded Letter of Credit files, approve or reject them, and verify PDF authenticity.'
+                  ? 'Anchor Letters of Credit for assigned orders, review and approve/reject Commercial Invoice and Packing List PDFs, and verify document authenticity.'
                   : user?.role === 'Admin'
-                    ? 'Review and approve Commercial Invoice, Packing List, Bill of Lading, and Certificate of Origin files, and manage team accounts.'
-                    : 'Verify received PDFs against original records and confirm delivery when cargo arrives.'}
+                    ? 'Approve pre-loading clearance (LC, CI, PL), review and approve Bill of Lading and Certificate of Origin PDFs, manage buyers/banks/users, and monitor failed ledger outbox retries.'
+                    : 'Verify received PDFs against original records, review or waive discrepancies when authorized, and confirm delivery when cargo arrives.'}
             </p>
           </div>
         </Card>

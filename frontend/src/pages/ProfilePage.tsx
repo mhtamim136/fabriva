@@ -61,7 +61,10 @@ export function ProfilePage() {
   const [showNew, setShowNew] = useState(false);
 
   const [totpSetup, setTotpSetup] = useState<{ secret: string; otpauth_uri: string } | null>(null);
+  const [setupPassword, setSetupPassword] = useState('');
+  const [enablePassword, setEnablePassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [disablePassword, setDisablePassword] = useState('');
   const [disableCode, setDisableCode] = useState('');
 
@@ -112,13 +115,16 @@ export function ProfilePage() {
   });
 
   const setup2faMutation = useMutation({
-    mutationFn: () => authApi.setupTwoFactor(),
+    mutationFn: () => authApi.setupTwoFactor(setupPassword),
     onSuccess: (res) => {
       if (res.already_enabled) {
         notify('Two-factor authentication is already enabled.', 'info');
       } else {
         setTotpSetup({ secret: res.secret, otpauth_uri: res.otpauth_uri });
+        setEnablePassword(setupPassword);
+        setSetupPassword('');
         setTotpCode('');
+        setRecoveryCodes(null);
       }
     },
     onError: (err) => {
@@ -127,15 +133,17 @@ export function ProfilePage() {
   });
 
   const enable2faMutation = useMutation({
-    mutationFn: () => authApi.enableTwoFactor(totpCode.trim()),
+    mutationFn: () => authApi.enableTwoFactor(enablePassword, totpCode.trim()),
     onSuccess: async (res) => {
       notify(res.message, 'success');
       setTotpSetup(null);
       setTotpCode('');
+      setEnablePassword('');
+      setRecoveryCodes(res.recovery_codes ?? null);
       await refreshMe();
     },
     onError: (err) => {
-      notify(err instanceof ApiError ? err.message : 'Invalid verification code.', 'error');
+      notify(err instanceof ApiError ? err.message : 'Invalid password or verification code.', 'error');
     },
   });
 
@@ -411,6 +419,27 @@ export function ProfilePage() {
           />
         </div>
 
+        {recoveryCodes && recoveryCodes.length > 0 && (
+          <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-2 text-xs">
+            <div className="font-semibold text-amber-900">
+              Save these one-time recovery codes now (shown only once):
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {recoveryCodes.map((c) => (
+                <code
+                  key={c}
+                  className="rounded border border-amber-200 bg-white px-2.5 py-1.5 text-center font-mono font-semibold text-slate-900"
+                >
+                  {c}
+                </code>
+              ))}
+            </div>
+            <p className="text-[11px] text-amber-800">
+              Each code signs you in once without disabling 2FA.
+            </p>
+          </div>
+        )}
+
         {user.two_factor_enabled ? (
           <form
             onSubmit={(e) => {
@@ -465,9 +494,19 @@ export function ProfilePage() {
                 e.preventDefault();
                 enable2faMutation.mutate();
               }}
-              className="flex flex-wrap items-end gap-3"
+              className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end"
             >
-              <div className="w-48">
+              <div>
+                <FieldLabel label="Current Password" required />
+                <Input
+                  type="password"
+                  required
+                  value={enablePassword}
+                  onChange={(e) => setEnablePassword(e.target.value)}
+                  placeholder="Confirm password"
+                />
+              </div>
+              <div>
                 <FieldLabel label="6-Digit Verification Code" required />
                 <Input
                   type="text"
@@ -481,29 +520,39 @@ export function ProfilePage() {
                   className="font-mono tracking-widest text-center"
                 />
               </div>
-              <Button type="submit" variant="success" disabled={enable2faMutation.isPending}>
-                {enable2faMutation.isPending ? 'Verifying...' : 'Confirm & Enable 2FA'}
-              </Button>
-              <Button type="button" variant="outline" onClick={() => setTotpSetup(null)}>
-                Cancel
-              </Button>
+              <div className="flex gap-2">
+                <Button type="submit" variant="success" disabled={enable2faMutation.isPending}>
+                  {enable2faMutation.isPending ? 'Verifying...' : 'Confirm & Enable 2FA'}
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setTotpSetup(null)}>
+                  Cancel
+                </Button>
+              </div>
             </form>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-slate-600">
-              Protect your account from password leaks with time-based 6-digit codes.
-            </span>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={setup2faMutation.isPending}
-              onClick={() => setup2faMutation.mutate()}
-            >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setup2faMutation.mutate();
+            }}
+            className="flex flex-wrap items-end justify-between gap-3"
+          >
+            <div className="flex-1 min-w-[220px] max-w-sm">
+              <FieldLabel label="Confirm Current Password" required />
+              <Input
+                type="password"
+                required
+                value={setupPassword}
+                onChange={(e) => setSetupPassword(e.target.value)}
+                placeholder="Enter current password to start setup"
+              />
+            </div>
+            <Button type="submit" variant="secondary" disabled={setup2faMutation.isPending}>
               <ShieldCheck className="h-4 w-4" />
               {setup2faMutation.isPending ? 'Preparing...' : 'Set Up Authenticator App'}
             </Button>
-          </div>
+          </form>
         )}
       </Card>
     </div>

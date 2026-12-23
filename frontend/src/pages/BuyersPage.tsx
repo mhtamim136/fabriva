@@ -2,14 +2,17 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Search } from 'lucide-react';
 import { ApiError } from '../api/client';
-import { buyersApi } from '../api/endpoints';
+import { buyersApi, fetchAllPages, usersApi } from '../api/endpoints';
+import { useAuth } from '../auth/AuthContext';
 import { InitialsBadge } from '../components/BrandMark';
 import { PaginationBar } from '../components/PaginationBar';
 import { useToast } from '../components/ToastProvider';
-import { Button, Card, FieldLabel, Input, Modal, PageHeader, StatusBadge } from '../components/ui';
+import { Button, Card, FieldLabel, Input, Modal, PageHeader, Select, StatusBadge } from '../components/ui';
 import type { BuyerDto } from '../types/api';
 
 export function BuyersPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'Admin';
   const { notify } = useToast();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
@@ -24,11 +27,18 @@ export function BuyersPage() {
   const [email, setEmail] = useState('');
   const [contactPerson, setContactPerson] = useState('');
   const [userId, setUserId] = useState('');
+  const [exporterUserId, setExporterUserId] = useState('');
 
   const { data: pagedBuyers, isLoading } = useQuery({
     queryKey: ['buyers', page, pageSize, search],
     queryFn: () => buyersApi.getAll(page, pageSize, search),
   });
+  const { data: allUsers = [] } = useQuery({
+    queryKey: ['users', 'all-for-buyers'],
+    queryFn: () => fetchAllPages(usersApi.getAll),
+    enabled: isAdmin,
+  });
+  const exporters = allUsers.filter((u) => u.role === 'Exporter');
   const buyers = pagedBuyers?.items ?? [];
 
   const openCreate = () => {
@@ -38,6 +48,7 @@ export function BuyersPage() {
     setEmail('');
     setContactPerson('');
     setUserId('');
+    setExporterUserId(isAdmin ? (exporters[0]?.id ?? '') : '');
     setFormError(null);
     setModalOpen(true);
   };
@@ -49,6 +60,7 @@ export function BuyersPage() {
     setEmail(buyer.email);
     setContactPerson(buyer.contact_person ?? '');
     setUserId(buyer.user_id ?? '');
+    setExporterUserId(buyer.exporter_user_id ?? '');
     setFormError(null);
     setModalOpen(true);
   };
@@ -61,6 +73,7 @@ export function BuyersPage() {
         email: email.trim(),
         contact_person: contactPerson.trim() || null,
         user_id: userId.trim() || null,
+        ...(isAdmin ? { exporter_user_id: exporterUserId || null } : {}),
       };
       return editing
         ? buyersApi.update(editing.id, { ...payload, row_version: editing.row_version })
@@ -230,6 +243,23 @@ export function BuyersPage() {
             <FieldLabel label="Contact Email" required />
             <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="orders@buyer.com" />
           </div>
+          {isAdmin && (
+            <div>
+              <FieldLabel label="Owning Exporter" required={!editing} />
+              <Select
+                required={!editing}
+                value={exporterUserId}
+                onChange={(e) => setExporterUserId(e.target.value)}
+              >
+                <option value="">Select exporter...</option>
+                {exporters.map((ex) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.name} ({ex.email})
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
           <div>
             <FieldLabel label="Linked Buyer User ID (Optional)" />
             <Input

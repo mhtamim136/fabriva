@@ -164,6 +164,7 @@ export interface BankDto {
 export interface BuyerDto {
   id: string;
   user_id: string | null;
+  exporter_user_id?: string | null;
   name: string;
   country: string;
   email: string;

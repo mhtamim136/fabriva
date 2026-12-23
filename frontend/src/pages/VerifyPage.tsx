@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, FileCheck2, ShieldAlert, ShieldCheck, Upload } from 'lucide-react';
 import { ApiError } from '../api/client';
-import { documentsApi, shipmentsApi } from '../api/endpoints';
+import { documentsApi, fetchAllPages, shipmentsApi } from '../api/endpoints';
 import {
   Button,
   Card,
@@ -29,11 +29,11 @@ export function VerifyPage() {
   const [result, setResult] = useState<VerifyDocumentResultDto | null>(null);
 
   const shipmentsQuery = useQuery({
-    queryKey: ['shipments', 1, 100],
-    queryFn: () => shipmentsApi.getAll(1, 100),
+    queryKey: ['shipments', 'all'],
+    queryFn: () => fetchAllPages(shipmentsApi.getAll),
   });
 
-  const shipments = shipmentsQuery.data?.items ?? [];
+  const shipments = shipmentsQuery.data ?? [];
   const effectiveShipmentId =
     selectedShipmentId && shipments.some((s) => s.id === selectedShipmentId)
       ? selectedShipmentId

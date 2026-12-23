@@ -22,10 +22,10 @@ import { Button, Card, FieldLabel, Input } from '../components/ui';
 const SAVED_EMAIL_KEY = 'fabriva_saved_email';
 
 const WORKFLOW_STEPS = [
-  { title: 'Exporter', desc: 'Uploads 5 shipping PDFs', icon: Ship },
-  { title: 'Trade Bank', desc: 'Approves Letter of Credit', icon: Landmark },
-  { title: 'Port Authority', desc: 'Clears invoice, BL & origin', icon: Building2 },
-  { title: 'Global Buyer', desc: 'Verifies copy & delivery', icon: FileCheck2 },
+  { title: 'Exporter', desc: 'Books orders & uploads trade PDFs', icon: Ship },
+  { title: 'Trade Bank', desc: 'Anchors LC; approves CI & PL', icon: Landmark },
+  { title: 'Port Authority', desc: 'Clears loading, B/L & origin', icon: Building2 },
+  { title: 'Global Buyer', desc: 'Verifies copy, waives & confirms', icon: FileCheck2 },
 ];
 
 const REQUIRED_DOCS = [
@@ -37,7 +37,7 @@ const REQUIRED_DOCS = [
 ];
 
 export function LoginPage() {
-  const { user, loading, login } = useAuth();
+  const { user, loading, login, recoverTwoFactor } = useAuth();
   const navigate = useNavigate();
 
   const [savedEmail] = useState(() => localStorage.getItem(SAVED_EMAIL_KEY) ?? '');
@@ -46,7 +46,9 @@ export function LoginPage() {
   const [rememberMe, setRememberMe] = useState(Boolean(savedEmail));
   const [showPass, setShowPass] = useState(false);
   const [needsTotp, setNeedsTotp] = useState(false);
+  const [useRecovery, setUseRecovery] = useState(false);
   const [totpCode, setTotpCode] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -60,7 +62,11 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const cleanEmail = email.trim();
-      await login(cleanEmail, password, needsTotp ? totpCode : undefined);
+      if (needsTotp && useRecovery) {
+        await recoverTwoFactor(cleanEmail, password, recoveryCode);
+      } else {
+        await login(cleanEmail, password, needsTotp ? totpCode : undefined);
+      }
       if (rememberMe) {
         localStorage.setItem(SAVED_EMAIL_KEY, cleanEmail);
       } else {
@@ -125,7 +131,7 @@ export function LoginPage() {
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 border border-emerald-400/30 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
                 <CheckCircle2 className="h-3 w-3" />
-                5 / 5 Docs Required
+                Two-Stage 3+2 Gate
               </span>
             </div>
 
@@ -247,21 +253,52 @@ export function LoginPage() {
               </div>
 
               {needsTotp && (
-                <div>
-                  <FieldLabel htmlFor="totp_code" label="Authenticator Code (6 digits)" required />
-                  <Input
-                    id="totp_code"
-                    type="text"
-                    inputMode="numeric"
-                    pattern="\d{6}"
-                    maxLength={6}
-                    required
-                    autoFocus
-                    value={totpCode}
-                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="123456"
-                    className="font-mono tracking-widest text-center"
-                  />
+                <div className="space-y-2">
+                  {useRecovery ? (
+                    <div>
+                      <FieldLabel htmlFor="recovery_code" label="One-Time Recovery Code" required />
+                      <Input
+                        id="recovery_code"
+                        type="text"
+                        required
+                        autoFocus
+                        value={recoveryCode}
+                        onChange={(e) => setRecoveryCode(e.target.value.toUpperCase())}
+                        placeholder="XXXX-XXXX"
+                        className="font-mono tracking-widest text-center"
+                      />
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Signs you in once without disabling 2FA.
+                      </p>
+                    </div>
+                  ) : (
+                    <div>
+                      <FieldLabel htmlFor="totp_code" label="Authenticator Code (6 digits)" required />
+                      <Input
+                        id="totp_code"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="\d{6}"
+                        maxLength={6}
+                        required
+                        autoFocus
+                        value={totpCode}
+                        onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="123456"
+                        className="font-mono tracking-widest text-center"
+                      />
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseRecovery((v) => !v);
+                      setError(null);
+                    }}
+                    className="text-xs font-medium text-[#2563EB] hover:underline cursor-pointer"
+                  >
+                    {useRecovery ? 'Use authenticator app code instead' : 'Use a one-time recovery code instead'}
+                  </button>
                 </div>
               )}
 
