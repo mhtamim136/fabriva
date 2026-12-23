@@ -3,6 +3,8 @@
     [string]$BackupFile,
     [string]$ConnectionString = $env:FABRIVA_DB_CONNECTION_STRING,
     [string]$EncryptionKey = $env:BACKUP_ENCRYPTION_KEY,
+    [string]$ExpectedDatabase,
+    [switch]$ConfirmRestore,
     [switch]$DryRun
 )
 
@@ -73,6 +75,16 @@ else {
 
 $backup = $jsonText | ConvertFrom-Json
 $tableProps = @($backup.tables.PSObject.Properties)
+
+# Strict identifier validation prevents SQL injection from tampered/untrusted backup keys.
+$identRegex = '^[A-Za-z_][A-Za-z0-9_]*$'
+foreach ($tp in $tableProps) {
+    $parts = $tp.Name.Split('.')
+    if ($parts.Count -ne 2 -or $parts[0] -notmatch $identRegex -or $parts[1] -notmatch $identRegex) {
+        throw "Unsafe table identifier in backup file: '$($tp.Name)'."
+    }
+}
+
 Write-Output "Backup verified: database=$($backup.database) exported=$($backup.exported_at_utc) redacted=$($backup.secrets_redacted) tables=$($tableProps.Count)"
 foreach ($tp in $tableProps) {
     Write-Output "  $($tp.Name): $($tp.Value.row_count) rows"
@@ -91,31 +103,74 @@ if ([string]::IsNullOrWhiteSpace($ConnectionString)) {
     throw "Connection string required for non-DryRun restore. Set FABRIVA_DB_CONNECTION_STRING."
 }
 
+if ([string]::IsNullOrWhiteSpace($ExpectedDatabase)) {
+    throw "Safety check failed: -ExpectedDatabase <dbName> is mandatory for destructive restore."
+}
+
+if (-not $ConfirmRestore) {
+    throw "Safety check failed: -ConfirmRestore switch is mandatory before deleting existing table data."
+}
+
+function Quote-SqlIdentifier([string]$name) {
+    if ($name -notmatch $identRegex) {
+        throw "Refusing unsafe SQL identifier: '$name'."
+    }
+    return "[" + $name.Replace("]", "]]") + "]"
+}
+
 Add-Type -AssemblyName System.Data
 $conn = New-Object System.Data.SqlClient.SqlConnection $ConnectionString
 $conn.Open()
+
+if (-not [string]::Equals($conn.Database, $ExpectedDatabase, [System.StringComparison]::OrdinalIgnoreCase)) {
+    $actualDb = $conn.Database
+    $conn.Close()
+    throw "Safety check failed: connected database '$actualDb' does not match -ExpectedDatabase '$ExpectedDatabase'."
+}
+
 $tx = $conn.BeginTransaction()
 
 try {
+    # Load allowlist of real base tables from catalog (never trust backup names blindly).
+    $catalogCmd = $conn.CreateCommand()
+    $catalogCmd.Transaction = $tx
+    $catalogCmd.CommandText = "SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE';"
+    $catalogAdapter = New-Object System.Data.SqlClient.SqlDataAdapter $catalogCmd
+    $catalogDt = New-Object System.Data.DataTable
+    [void]$catalogAdapter.Fill($catalogDt)
+    $validTables = @{}
+    foreach ($cr in $catalogDt.Rows) {
+        $validTables["$($cr.TABLE_SCHEMA).$($cr.TABLE_NAME)"] = $true
+    }
+
     $cmd = $conn.CreateCommand()
     $cmd.Transaction = $tx
     $cmd.CommandText = "EXEC sp_MSforeachtable 'ALTER TABLE ? NOCHECK CONSTRAINT ALL';"
     [void]$cmd.ExecuteNonQuery()
 
     foreach ($tp in $tableProps) {
+        if (-not $validTables.ContainsKey($tp.Name)) {
+            throw "Backup references unknown table '$($tp.Name)' not present in target database catalog."
+        }
+
         $parts = $tp.Name.Split('.')
         $schema = $parts[0]
         $table = $parts[1]
         if ($table -eq "__EFMigrationsHistory") { continue }
 
+        $qSchema = Quote-SqlIdentifier $schema
+        $qTable = Quote-SqlIdentifier $table
+        $fullName = "$schema.$table"
+
         $del = $conn.CreateCommand()
         $del.Transaction = $tx
-        $del.CommandText = "DELETE FROM [$schema].[$table];"
+        $del.CommandText = "DELETE FROM $qSchema.$qTable;"
         [void]$del.ExecuteNonQuery()
 
         $metaCmd = $conn.CreateCommand()
         $metaCmd.Transaction = $tx
-        $metaCmd.CommandText = "SELECT c.name, c.is_identity, t.name AS type_name FROM sys.columns c JOIN sys.types t ON c.user_type_id = t.user_type_id WHERE c.object_id = OBJECT_ID('[$schema].[$table]');"
+        $metaCmd.CommandText = "SELECT c.name, c.is_identity, t.name AS type_name FROM sys.columns c JOIN sys.types t ON c.user_type_id = t.user_type_id WHERE c.object_id = OBJECT_ID(@fullName);"
+        [void]$metaCmd.Parameters.AddWithValue("@fullName", $fullName)
         $metaAdapter = New-Object System.Data.SqlClient.SqlDataAdapter $metaCmd
         $metaDt = New-Object System.Data.DataTable
         [void]$metaAdapter.Fill($metaDt)
@@ -132,25 +187,30 @@ try {
 
         if ($hasIdentity) {
             $idOn = $conn.CreateCommand(); $idOn.Transaction = $tx
-            $idOn.CommandText = "SET IDENTITY_INSERT [$schema].[$table] ON;"
+            $idOn.CommandText = "SET IDENTITY_INSERT $qSchema.$qTable ON;"
             [void]$idOn.ExecuteNonQuery()
         }
 
         foreach ($rowObj in $tp.Value.rows) {
-            $colList = ($writableCols | ForEach-Object { "[$_]" }) -join ", "
-            $paramList = ($writableCols | ForEach-Object { "@$_" }) -join ", "
+            $colList = ($writableCols | ForEach-Object { Quote-SqlIdentifier $_ }) -join ", "
+            $paramNames = @()
+            for ($pi = 0; $pi -lt $writableCols.Count; $pi++) {
+                $paramNames += "@p$pi"
+            }
+            $paramList = $paramNames -join ", "
             $ins = $conn.CreateCommand(); $ins.Transaction = $tx
-            $ins.CommandText = "INSERT INTO [$schema].[$table] ($colList) VALUES ($paramList);"
-            foreach ($col in $writableCols) {
+            $ins.CommandText = "INSERT INTO $qSchema.$qTable ($colList) VALUES ($paramList);"
+            for ($pi = 0; $pi -lt $writableCols.Count; $pi++) {
+                $col = $writableCols[$pi]
                 $val = $rowObj.$col
                 if ($null -eq $val) {
-                    [void]$ins.Parameters.AddWithValue("@$col", [DBNull]::Value)
+                    [void]$ins.Parameters.AddWithValue("@p$pi", [DBNull]::Value)
                 }
                 elseif ($binaryCols.ContainsKey($col) -and $val -is [string]) {
-                    [void]$ins.Parameters.AddWithValue("@$col", [Convert]::FromBase64String($val))
+                    [void]$ins.Parameters.AddWithValue("@p$pi", [Convert]::FromBase64String($val))
                 }
                 else {
-                    [void]$ins.Parameters.AddWithValue("@$col", $val)
+                    [void]$ins.Parameters.AddWithValue("@p$pi", $val)
                 }
             }
             [void]$ins.ExecuteNonQuery()
@@ -158,7 +218,7 @@ try {
 
         if ($hasIdentity) {
             $idOff = $conn.CreateCommand(); $idOff.Transaction = $tx
-            $idOff.CommandText = "SET IDENTITY_INSERT [$schema].[$table] OFF;"
+            $idOff.CommandText = "SET IDENTITY_INSERT $qSchema.$qTable OFF;"
             [void]$idOff.ExecuteNonQuery()
         }
     }
@@ -168,7 +228,7 @@ try {
     [void]$chk.ExecuteNonQuery()
 
     $tx.Commit()
-    Write-Output "Restore completed successfully."
+    Write-Output "Restore completed successfully into '$ExpectedDatabase'."
 }
 catch {
     $tx.Rollback()

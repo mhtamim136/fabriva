@@ -41,7 +41,7 @@ const PRE_LOADING_DOCS = ['LC', 'CommercialInvoice', 'PackingList'];
 const ALL_REQUIRED_DOCS = ['LC', 'CommercialInvoice', 'PackingList', 'BillOfLading', 'CertificateOfOrigin'];
 const BANK_ATTESTED_DOCS = ['LC', 'CommercialInvoice', 'PackingList'];
 
-@Info({ title: 'ExportDocsContract', description: 'Role-enforced private ledger contract with immutable document hashes, state-machine and attestation gates (v5.0)' })
+@Info({ title: 'ExportDocsContract', description: 'Role-enforced private ledger contract with immutable document hashes, post-dispatch lock, and attestation gates (v6.0)' })
 export class ExportDocsContract extends Contract {
     private getTxIsoTimestamp(ctx: Context): string {
         const ts = ctx.stub.getTxTimestamp();
@@ -108,6 +108,17 @@ export class ExportDocsContract extends Contract {
         }
     }
 
+    private async assertShipmentMutable(ctx: Context, shipmentId: string, action: string): Promise<void> {
+        const shpBytes = await ctx.stub.getState(`shipment:${shipmentId}`);
+        if (!shpBytes || shpBytes.length === 0) {
+            return;
+        }
+        const shp = JSON.parse(shpBytes.toString()) as ShipmentLedgerRecord;
+        if (shp.status === 'Dispatched' || shp.status === 'Delivered') {
+            throw new Error(`Chaincode lock blocked ${action}: shipment ${shipmentId} is already ${shp.status}.`);
+        }
+    }
+
     @Transaction()
     @Returns('string')
     public async RegisterDocument(
@@ -145,6 +156,8 @@ export class ExportDocsContract extends Contract {
                 txId: ctx.stub.getTxID()
             });
         }
+
+        await this.assertShipmentMutable(ctx, shipmentId, `RegisterDocument(${documentId})`);
 
         const record: DocumentLedgerRecord = {
             docType: 'document',
@@ -214,6 +227,8 @@ export class ExportDocsContract extends Contract {
             );
         }
 
+        await this.assertShipmentMutable(ctx, shipmentId, `AnchorLC(${documentId})`);
+
         const now = this.getTxIsoTimestamp(ctx);
 
         const record: DocumentLedgerRecord = {
@@ -267,6 +282,7 @@ export class ExportDocsContract extends Contract {
         if (record.status === 'Superseded') {
             throw new Error(`Document ${documentId} has been superseded and cannot be attested.`);
         }
+        await this.assertShipmentMutable(ctx, record.shipmentId, `AttestDocument(${documentId})`);
 
         const identity = this.assertDocumentAuthority(ctx, record.documentType, 'AttestDocument');
 
@@ -304,6 +320,11 @@ export class ExportDocsContract extends Contract {
         }
 
         const record = JSON.parse(bytes.toString()) as DocumentLedgerRecord;
+        if (record.status === 'Superseded') {
+            throw new Error(`Document ${documentId} has been superseded and cannot be revoked.`);
+        }
+        await this.assertShipmentMutable(ctx, record.shipmentId, `RevokeDocument(${documentId})`);
+
         const identity = this.assertDocumentAuthority(ctx, record.documentType, 'RevokeDocument');
 
         record.attested = false;
@@ -342,6 +363,18 @@ export class ExportDocsContract extends Contract {
         }
 
         const record = JSON.parse(bytes.toString()) as DocumentLedgerRecord;
+        if (record.status === 'Superseded') {
+            if (record.supersededBy === supersededByDocumentId) {
+                return JSON.stringify({
+                    documentId,
+                    status: 'Superseded',
+                    txId: ctx.stub.getTxID()
+                });
+            }
+            throw new Error(`Document ${documentId} has already been superseded by ${record.supersededBy}.`);
+        }
+        await this.assertShipmentMutable(ctx, record.shipmentId, `SupersedeDocument(${documentId})`);
+
         if (record.documentType === 'LC') {
             this.assertRoleIdentity(ctx, 'Org2MSP', ['bank'], 'SupersedeDocument(LC)');
         } else {
