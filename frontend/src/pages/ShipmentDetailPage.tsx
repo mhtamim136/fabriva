@@ -71,6 +71,7 @@ export function ShipmentDetailPage() {
   const [lcAmount, setLcAmount] = useState('');
   const [lcCurrency, setLcCurrency] = useState('USD');
   const [lcExpiry, setLcExpiry] = useState('2027-06-30');
+  const [lcPartialAllowed, setLcPartialAllowed] = useState(true);
   const [lcFile, setLcFile] = useState<File | null>(null);
 
   const shipmentQuery = useQuery({
@@ -215,7 +216,7 @@ export function ShipmentDetailPage() {
         lc_amount: Number(lcAmount),
         lc_currency: lcCurrency.trim() || 'USD',
         lc_expiry_date: lcExpiry,
-        partial_shipment_allowed: true,
+        partial_shipment_allowed: lcPartialAllowed,
         file: lcFile,
       });
     },
@@ -779,6 +780,15 @@ export function ShipmentDetailPage() {
             <FieldLabel label="Expiry Date" required />
             <Input type="date" value={lcExpiry} onChange={(e) => setLcExpiry(e.target.value)} required />
           </div>
+          <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={lcPartialAllowed}
+              onChange={(e) => setLcPartialAllowed(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-[#2563EB]"
+            />
+            Allow Partial Shipments under this LC
+          </label>
           <div>
             <FieldLabel label="LC PDF File" required />
             <input

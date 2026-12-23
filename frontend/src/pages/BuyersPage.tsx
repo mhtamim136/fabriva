@@ -26,8 +26,8 @@ export function BuyersPage() {
   const [userId, setUserId] = useState('');
 
   const { data: pagedBuyers, isLoading } = useQuery({
-    queryKey: ['buyers', page, pageSize],
-    queryFn: () => buyersApi.getAll(page, pageSize),
+    queryKey: ['buyers', page, pageSize, search],
+    queryFn: () => buyersApi.getAll(page, pageSize, search),
   });
   const buyers = pagedBuyers?.items ?? [];
 
@@ -82,14 +82,7 @@ export function BuyersPage() {
     saveMutation.mutate();
   };
 
-  const filtered = buyers.filter((b) => {
-    const q = search.toLowerCase();
-    return (
-      b.name.toLowerCase().includes(q) ||
-      b.country.toLowerCase().includes(q) ||
-      b.email.toLowerCase().includes(q)
-    );
-  });
+  const filtered = buyers;
 
   return (
     <div>
@@ -110,12 +103,12 @@ export function BuyersPage() {
             <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               placeholder="Search buyer name, country, or email..."
               className="pl-9"
             />
           </div>
-          <span className="text-xs text-slate-500 ml-auto tabular-nums">{filtered.length} buyers</span>
+          <span className="text-xs text-slate-500 ml-auto tabular-nums">{pagedBuyers?.totalCount ?? filtered.length} buyers</span>
         </div>
 
         <div className="md:hidden divide-y divide-slate-200">

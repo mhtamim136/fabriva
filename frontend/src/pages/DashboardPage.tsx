@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Ship,
 } from 'lucide-react';
-import { buyersApi, ordersApi, shipmentsApi } from '../api/endpoints';
+import { dashboardApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { ComplianceBar } from '../components/RouteTrack';
 import { Button, Card, StatusBadge } from '../components/ui';
@@ -30,57 +30,24 @@ export function DashboardPage() {
   const canViewBuyers = user?.role === 'Exporter' || user?.role === 'Admin';
   const canViewOrders = user?.role === 'Exporter' || user?.role === 'Buyer' || user?.role === 'Admin';
 
-  const shipmentsQuery = useQuery({
-    queryKey: ['shipments', 1, 100],
-    queryFn: () => shipmentsApi.getAll(1, 100),
+  const summaryQuery = useQuery({
+    queryKey: ['dashboard-summary'],
+    queryFn: dashboardApi.getSummary,
   });
 
-  const ordersQuery = useQuery({
-    queryKey: ['orders', 1, 100],
-    queryFn: () => ordersApi.getAll(1, 100),
-    enabled: canViewOrders,
-  });
-
-  const buyersQuery = useQuery({
-    queryKey: ['buyers', 1, 100],
-    queryFn: () => buyersApi.getAll(1, 100),
-    enabled: canViewBuyers,
-  });
-
-  const shipments = shipmentsQuery.data?.items ?? [];
-  const ordersTotal = ordersQuery.data?.totalCount ?? 0;
-  const buyersTotal = buyersQuery.data?.totalCount ?? 0;
-  const shipmentsTotal = shipmentsQuery.data?.totalCount ?? shipments.length;
-
-  const totalSlots = shipments.length * 5;
-  const approvedSlots = shipments.reduce(
-    (sum, s) => sum + s.checklist.filter((c) => c.status === 'Attested').length,
-    0,
-  );
-  const uploadedSlots = shipments.reduce(
-    (sum, s) => sum + s.checklist.filter((c) => c.status === 'Uploaded').length,
-    0,
-  );
-  const pendingSlots = Math.max(0, totalSlots - approvedSlots - uploadedSlots);
-  const readinessPct = totalSlots > 0 ? Math.round((approvedSlots / totalSlots) * 100) : 0;
-
-  const readyToDispatch = shipments.filter(
-    (s) => s.status === 'Created' && s.checklist.filter((c) => c.status === 'Attested').length === 5,
-  );
-
-  const actionQueue = shipments.filter((s) => {
-    if (!user) return false;
-    if (user.role === 'Bank') {
-      return s.status === 'Created' && s.checklist.some((c) => c.document_type === 'LC' && c.status === 'Uploaded');
-    }
-    if (user.role === 'Admin') {
-      return s.status === 'Created' && s.checklist.some((c) => c.document_type !== 'LC' && c.status === 'Uploaded');
-    }
-    if (user.role === 'Buyer') {
-      return s.status === 'Dispatched';
-    }
-    return s.status === 'Created';
-  });
+  const summary = summaryQuery.data;
+  const shipmentsTotal = summary?.activeShipmentsCount ?? 0;
+  const ordersTotal = summary?.ordersCount ?? 0;
+  const buyersTotal = summary?.buyersCount ?? 0;
+  const totalSlots = summary?.totalDocSlots ?? 0;
+  const approvedSlots = summary?.approvedSlots ?? 0;
+  const uploadedSlots = summary?.uploadedSlots ?? 0;
+  const pendingSlots = summary?.pendingSlots ?? 0;
+  const readinessPct = summary?.readinessPct ?? 0;
+  const readyToDispatchCount = summary?.readyToDispatchCount ?? 0;
+  const dispatchedToConfirmCount = summary?.dispatchedToConfirmCount ?? 0;
+  const actionQueue = summary?.actionQueue ?? [];
+  const actionQueueTotal = summary?.actionQueueTotalCount ?? actionQueue.length;
 
   const kpis = [
     {
@@ -94,8 +61,8 @@ export function DashboardPage() {
       label: user?.role === 'Buyer' ? 'In Transit to Confirm' : 'Ready to Dispatch',
       value:
         user?.role === 'Buyer'
-          ? shipments.filter((s) => s.status === 'Dispatched').length
-          : readyToDispatch.length,
+          ? dispatchedToConfirmCount
+          : readyToDispatchCount,
       to: '/shipments',
       icon: CheckCircle2,
       tone: 'text-emerald-700 bg-emerald-50',
@@ -134,8 +101,8 @@ export function DashboardPage() {
           : 'Shipments in Preparation';
 
   const summaryHint =
-    actionQueue.length > 0
-      ? `You have ${actionQueue.length} shipment${actionQueue.length === 1 ? '' : 's'} needing attention today.`
+    actionQueueTotal > 0
+      ? `You have ${actionQueueTotal} shipment${actionQueueTotal === 1 ? '' : 's'} needing attention today.`
       : 'All active items in your queue are up to date.';
 
   return (
@@ -282,10 +249,10 @@ export function DashboardPage() {
               <Clock className="h-4 w-4 text-[#2563EB]" />
               <h2 className="text-sm font-semibold text-slate-900">{queueTitle}</h2>
             </div>
-            <span className="text-xs text-slate-500 tabular-nums">{actionQueue.length} item(s)</span>
+            <span className="text-xs text-slate-500 tabular-nums">{actionQueueTotal} item(s)</span>
           </div>
 
-          {shipmentsQuery.isLoading ? (
+          {summaryQuery.isLoading ? (
             <div className="p-6 text-sm text-slate-500">Loading shipments...</div>
           ) : actionQueue.length === 0 ? (
             <div className="p-6 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">

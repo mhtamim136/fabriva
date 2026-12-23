@@ -12,6 +12,7 @@ import type {
   PagedResultDto,
   ShipmentDto,
   ShipmentHistoryDto,
+  ShipmentStatus,
   UserDto,
   UserProfileDto,
   UserRole,
@@ -77,9 +78,31 @@ export const usersApi = {
     }),
 };
 
+export const dashboardApi = {
+  getSummary: () =>
+    apiRequest<{
+      activeShipmentsCount: number;
+      readyToDispatchCount: number;
+      dispatchedToConfirmCount: number;
+      ordersCount: number;
+      buyersCount: number;
+      totalDocSlots: number;
+      approvedSlots: number;
+      uploadedSlots: number;
+      pendingSlots: number;
+      readinessPct: number;
+      actionQueueTotalCount: number;
+      actionQueue: ShipmentDto[];
+    }>('/api/dashboard/summary'),
+};
+
 export const shipmentsApi = {
-  getAll: (page = 1, pageSize = 20) =>
-    apiRequest<PagedResultDto<ShipmentDto>>(`/api/shipments?page=${page}&pageSize=${pageSize}`),
+  getAll: (page = 1, pageSize = 20, search?: string, status?: ShipmentStatus) => {
+    const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (search?.trim()) qs.set('search', search.trim());
+    if (status) qs.set('status', status);
+    return apiRequest<PagedResultDto<ShipmentDto>>(`/api/shipments?${qs.toString()}`);
+  },
   getById: (id: string) => apiRequest<ShipmentDto>(`/api/shipments/${id}`),
   create: (payload: {
     shipment_number: string;
@@ -122,8 +145,11 @@ export const shipmentsApi = {
 };
 
 export const buyersApi = {
-  getAll: (page = 1, pageSize = 20) =>
-    apiRequest<PagedResultDto<BuyerDto>>(`/api/buyers?page=${page}&pageSize=${pageSize}`),
+  getAll: (page = 1, pageSize = 20, search?: string) => {
+    const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (search?.trim()) qs.set('search', search.trim());
+    return apiRequest<PagedResultDto<BuyerDto>>(`/api/buyers?${qs.toString()}`);
+  },
   getById: (id: string) => apiRequest<BuyerDto>(`/api/buyers/${id}`),
   create: (payload: {
     user_id: string | null;
@@ -160,8 +186,12 @@ export const banksApi = {
 };
 
 export const ordersApi = {
-  getAll: (page = 1, pageSize = 20) =>
-    apiRequest<PagedResultDto<ExportOrderDto>>(`/api/export-orders?page=${page}&pageSize=${pageSize}`),
+  getAll: (page = 1, pageSize = 20, search?: string, status?: OrderStatus) => {
+    const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (search?.trim()) qs.set('search', search.trim());
+    if (status) qs.set('status', status);
+    return apiRequest<PagedResultDto<ExportOrderDto>>(`/api/export-orders?${qs.toString()}`);
+  },
   getById: (id: string) => apiRequest<ExportOrderDto>(`/api/export-orders/${id}`),
   create: (payload: {
     order_number: string;

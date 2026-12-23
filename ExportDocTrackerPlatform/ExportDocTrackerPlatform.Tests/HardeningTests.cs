@@ -154,4 +154,41 @@ public class HardeningTests
         var text = extractor.ExtractNormalizedText(() => File.OpenRead(fixturePath));
         Assert.True(text.Count(char.IsLetterOrDigit) < 20);
     }
+
+    [Fact]
+    public void RecoveryCodes_GenerateUniqueAndHashDeterministically()
+    {
+        var codes = AuthService.GenerateRecoveryCodes(8);
+        Assert.Equal(8, codes.Count);
+        Assert.Equal(8, codes.Distinct().Count());
+        Assert.All(codes, c => Assert.Matches(@"^[A-Z2-9]{5}-[A-Z2-9]{5}$", c));
+
+        var h1 = AuthService.HashRecoveryCode(codes[0]);
+        var h2 = AuthService.HashRecoveryCode(codes[0].ToLowerInvariant().Replace("-", " "));
+        Assert.Equal(h1, h2);
+        Assert.Equal(64, h1.Length);
+    }
+
+    [Fact]
+    public void ReferencePriceAnomalyService_UsesRealComtradeDataAndFlagsOutliers()
+    {
+        var svc = new ReferencePriceAnomalyService();
+
+        // Real 2023 UN Comtrade avg for HS 610910 -> Sweden is $2.45/pc (band $0.98 - $7.35)
+        var normal = svc.CheckInvoiceAnomaly("HS CODE 6109.10 UNIT PRICE USD 4.80", "Sweden", 48000m, 10000);
+        Assert.Null(normal);
+
+        var underInvoiced = svc.CheckInvoiceAnomaly("HS CODE 6109.10 UNIT PRICE USD 0.50", "Sweden", 5000m, 10000);
+        Assert.NotNull(underInvoiced);
+        Assert.Contains("Unusual unit price anomaly", underInvoiced);
+        Assert.Contains("UN Comtrade 2023", underInvoiced);
+
+        var overInvoiced = svc.CheckInvoiceAnomaly("HS CODE 6109.10", "Sweden", 120000m, 10000);
+        Assert.NotNull(overInvoiced);
+        Assert.Contains("12.00", overInvoiced);
+
+        // Unknown partner country safely skips without false positive
+        var unknown = svc.CheckInvoiceAnomaly("HS CODE 6109.10 UNIT PRICE USD 0.10", "Mars", 1000m, 10000);
+        Assert.Null(unknown);
+    }
 }

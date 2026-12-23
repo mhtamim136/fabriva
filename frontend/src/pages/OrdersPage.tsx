@@ -52,8 +52,8 @@ export function OrdersPage() {
   const [editStatus, setEditStatus] = useState<OrderStatus>('Pending');
 
   const { data: pagedOrders, isLoading } = useQuery({
-    queryKey: ['orders', page, pageSize],
-    queryFn: () => ordersApi.getAll(page, pageSize),
+    queryKey: ['orders', page, pageSize, statusFilter],
+    queryFn: () => ordersApi.getAll(page, pageSize, undefined, statusFilter === 'All' ? undefined : statusFilter),
   });
 
   const { data: pagedBuyers } = useQuery({
@@ -143,7 +143,7 @@ export function OrdersPage() {
     saveMutation.mutate();
   };
 
-  const visible = orders.filter((o) => statusFilter === 'All' || o.status === statusFilter);
+  const visible = orders;
 
   return (
     <div>
@@ -170,7 +170,7 @@ export function OrdersPage() {
             <button
               key={f.value}
               type="button"
-              onClick={() => setStatusFilter(f.value)}
+              onClick={() => { setStatusFilter(f.value); setPage(1); }}
               className={`rounded-full px-3.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
                 statusFilter === f.value
                   ? 'bg-[#0B2239] text-white'

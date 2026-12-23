@@ -45,8 +45,8 @@ export function ShipmentsPage() {
   const [etd, setEtd] = useState('');
 
   const { data: pagedShipments, isLoading } = useQuery({
-    queryKey: ['shipments', page, pageSize],
-    queryFn: () => shipmentsApi.getAll(page, pageSize),
+    queryKey: ['shipments', page, pageSize, search, statusFilter],
+    queryFn: () => shipmentsApi.getAll(page, pageSize, search, statusFilter === 'All' ? undefined : statusFilter),
   });
 
   const { data: pagedOrders } = useQuery({
@@ -99,16 +99,7 @@ export function ShipmentsPage() {
     createMutation.mutate();
   };
 
-  const visible = shipments.filter((s) => {
-    if (statusFilter !== 'All' && s.status !== statusFilter) return false;
-    const q = search.toLowerCase();
-    return (
-      s.shipment_number.toLowerCase().includes(q) ||
-      s.order_number.toLowerCase().includes(q) ||
-      (s.bl_number ?? '').toLowerCase().includes(q) ||
-      (s.vessel ?? '').toLowerCase().includes(q)
-    );
-  });
+  const visible = shipments;
 
   return (
     <div>
@@ -132,7 +123,7 @@ export function ShipmentsPage() {
               <button
                 key={f}
                 type="button"
-                onClick={() => setStatusFilter(f)}
+                onClick={() => { setStatusFilter(f); setPage(1); }}
                 className={`rounded-full px-3.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
                   statusFilter === f
                     ? 'bg-[#0B2239] text-white'
@@ -148,7 +139,7 @@ export function ShipmentsPage() {
             <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               placeholder="Search shipment #, order #, BL..."
               className="pl-9"
             />
