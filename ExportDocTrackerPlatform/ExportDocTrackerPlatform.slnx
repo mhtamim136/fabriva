@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="ExportDocTrackerPlatform.BLL/ExportDocTrackerPlatform.BLL.csproj" />
   <Project Path="ExportDocTrackerPlatform.DAL/ExportDocTrackerPlatform.DAL.csproj" />
+  <Project Path="ExportDocTrackerPlatform.Tests/ExportDocTrackerPlatform.Tests.csproj" />
   <Project Path="ExportDocTrackerPlatform/ExportDocTrackerPlatform.csproj" />
 </Solution>

@@ -26,10 +26,10 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 
 ## Key Capabilities
 
-* **Two-Stage Loading & UCP 600 Release Gate:** **Approve Loading** requires the `3` pre-loading documents (`LC`, `Commercial Invoice`, `Packing List`); final **Dispatch** requires `Bill of Lading` + `Certificate of Origin` (all enforced in chaincode `v3.0`).
-* **Bank-Anchored Structured LC & Role Split:** Assigned advising **Bank** anchors structured LC terms (`data_hash` via RFC 8785 canonical JSON) + PDF (`POST /api/shipments/{id}/lc`) and verifies `Commercial Invoice` / `Packing List`; **Port Authority (`Admin`)** verifies `Bill of Lading` & `Certificate of Origin` (Carrier/Chamber direct issuance planned for Phase 2).
-* **Pre-Check vs Attestation & Waiver Flow:** Content mismatches (exact regex boundaries + partial shipment `shipment_amount`) never block presentation with `400`—they log `precheck_status = Failed` + discrepancy into `/api/documents/review-queue` for **Buyer waiver** (`POST /api/documents/{id}/waive`) or rejection with mandatory `reason`. `SystemDataMatched` never opens a gate automatically.
-* **Honest Verification & Transactional Ordered Outbox:** `Verify` distinguishes `VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, and `Superseded`. SQL mutations + ordered `LedgerOutbox` events (`sequence_number` + `aggregate_id`) commit in a single transaction, including `RevokeDocument`, `SupersedeDocument`, and `ResetShipmentLoadingApproval`.
+* **Two-Stage Loading & UCP 600 Release Gate:** **Approve Loading** is restricted to **Port Authority (`Admin`)** across API, gateway, and chaincode `v4.0`, requiring `3` pre-loading documents (`LC`, `Commercial Invoice`, `Packing List`); final **Dispatch** (`Exporter` only) requires `Bill of Lading` + `Certificate of Origin`.
+* **Bank-Anchored Structured LC & Role Split:** Assigned advising **Bank** anchors structured LC terms (`data_hash` via RFC 8785 canonical JSON) + PDF (`POST /api/shipments/{id}/lc`), signs `LC` supersede transactions, and verifies `Commercial Invoice` / `Packing List`; **Port Authority (`Admin`)** verifies `Bill of Lading` & `Certificate of Origin` (Carrier/Chamber direct issuance planned for Phase 2).
+* **Pre-Check vs Attestation, LC Cap & Waiver Flow:** Invoice pre-checks enforce exact labeled `Total` extraction, strict numeric boundaries (preventing `50,000` matching `50,000,000.00`), non-partial LC rules, and cumulative partial shipment caps against the LC/order amount. `shipment_amount` locks once `Commercial Invoice` is attested (`409`). Mismatches log `precheck_status = Failed` + `discrepancy_summary` (`201`) for `/api/documents/review-queue` and **Buyer waiver** (`POST /api/documents/{id}/waive`); `SystemDataMatched` never opens a gate automatically.
+* **Honest Verification & Recoverable Ordered Outbox:** `Verify` distinguishes `VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, and `Superseded`. SQL mutations + ordered `LedgerOutbox` events (`sequence_number` + `aggregate_id`) commit in one transaction, with `GET /api/admin/outbox/failed`, `POST /api/admin/outbox/{id}/retry`, and `failedOutboxCount` alerting in `/api/health`.
 * **Hardened Security & Custodial Gateway Transparency:** Admin-only bank & buyer-user linking, strict `Exporter`/`Bank`/`Buyer` ownership isolation, state-locking after attestation (`409`), built-in login rate limiting (`429`), and `X-Gateway-Key` timing-safe auth on `fabric-gateway`. Note: the single-host Node.js gateway holds all 4 demo keys as a **custodial gateway**—production multi-org deployments should run separate peer/gateway/HSM instances per organization.
 
 ---
@@ -54,11 +54,11 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 
 | Path | Description |
 | :--- | :--- |
-| `ExportDocTrackerPlatform/` | Strict 3-Tier `.NET 10` Web API solution (`API`, `BLL`, `DAL`), `40` API endpoints (`+ /health`), `10` entities, `7` EF Core migrations |
+| `ExportDocTrackerPlatform/` | Strict 3-Tier `.NET 10` Web API solution (`API`, `BLL`, `DAL`, `Tests`), `43` API endpoints (`+ /health`), `10` entities, `7` EF Core migrations, `10` xUnit unit tests |
 | `frontend/` | React + TypeScript + Vite + Tailwind CSS v4 web application (`http://localhost:5173`) |
-| `fabric-network/` | Hyperledger Fabric `test-network` (`exportchannel`), TypeScript chaincode `v3.0` (`chaincode/export-docs`), and `scripts/issue-role-certs.ps1` |
+| `fabric-network/` | Hyperledger Fabric `test-network` (`exportchannel`), TypeScript chaincode `v4.0` (`chaincode/export-docs`), and `scripts/issue-role-certs.ps1` |
 | `fabric-gateway/` | Authenticated custodial Node.js Express Gateway (`X-Gateway-Key`) using role-attributed `Org1MSP` (`exporter`/`admin`) & `Org2MSP` (`bank`/`buyer`) certs |
-| `postman/` | Runnable Postman collection (`8` folders, `51` items / `61` Newman requests / `59` assertions) with negative security & compliance tests |
+| `postman/` | Runnable Postman collection (`8` folders, `58` items / `75` Newman requests / `67` assertions) with negative security & compliance tests |
 | `docker-compose.deploy.yml` | Self-hosted container stack (`frontend` Nginx + `api` + `s3` RustFS + optional `fabric` profile `fabric-gateway`) |
 | `docs/` | Project report & API documentation ([Notion](https://app.notion.com/p/FABRIVA-Project-Report-API-Documentation-1ce27674c90d83238132818d93e950f8?source=copy_link) • [PDF](docs/FABRIVA__Project_Report__API_Documentation.pdf)) |
 
@@ -78,10 +78,10 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 Double-click [`start-fabric-gateway.bat`](start-fabric-gateway.bat) from the repository root, or start manually:
 
 ```bash
-# Terminal 1 (Git Bash) — Hyperledger Fabric network & chaincode v3.0
+# Terminal 1 (Git Bash) — Hyperledger Fabric network & chaincode v4.0
 cd fabric-network/test-network
 ./network.sh up createChannel -c exportchannel
-./network.sh deployCC -c exportchannel -ccn export-docs -ccp ../chaincode/export-docs -ccl typescript -ccv 3.0 -ccs 1
+./network.sh deployCC -c exportchannel -ccn export-docs -ccp ../chaincode/export-docs -ccl typescript -ccv 4.0 -ccs 1
 ```
 
 ```powershell
@@ -98,11 +98,22 @@ node dist/index.js
 
 > Configure matching `Ledger:ApiKey` in `appsettings.Development.json` (gitignored) when running the API with gateway auth enabled. Note that `start-fabric-gateway.bat` runs `issue-role-certs.ps1` automatically on Windows if certs are missing.
 
-### Phase 2 Roadmap (Out of Scope for Current Course Release)
+### Phase 2 Roadmap & Production Hardening Backlog
 
 * Direct **Carrier** API / MSP node issuance of electronic Bills of Lading (eBL) and **Chamber of Commerce** direct issuance of Certificates of Origin.
 * Dedicated **Fabric CA** server & separate per-organization peer/gateway/HSM deployments (replacing the current single-host custodial gateway).
 * Live **SWIFT / ISO 20022** bank messaging integration (replacing the current `ManualSwiftAdvisoryService` boundary).
+* **ForwardedHeaders behind Nginx:** Configure ASP.NET Core `ForwardedHeadersMiddleware` before deploying behind reverse proxies so login rate limiting keys on real client IPs instead of the proxy address.
+* **Distributed Sessions (Redis):** Replace in-memory session storage with Redis so API restarts/scaling do not log out active users.
+* **Optimistic Concurrency (`RowVersion`):** Add concurrency tokens on mutable records to prevent lost updates during simultaneous edits.
+* **Full Production Baseline:** HTTPS/TLS termination, 2FA, account lockout policy, secret manager (Vault/KMS), PDF antivirus scanning, automated encrypted database backups, centralized monitoring/alerting, and API list pagination.
+
+### Unit Tests
+
+```powershell
+cd ExportDocTrackerPlatform
+dotnet test
+```
 
 ### 2. Start Backend Web API (`http://localhost:5000`)
 
