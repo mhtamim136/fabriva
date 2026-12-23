@@ -59,7 +59,7 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 | `frontend/` | React + TypeScript + Vite + Tailwind CSS v4 web application (`http://localhost:5173`) |
 | `fabric-network/` | Hyperledger Fabric `test-network` (`exportchannel`), TypeScript chaincode `v5.0` (`chaincode/export-docs`), and `scripts/issue-role-certs.ps1` |
 | `fabric-gateway/` | Authenticated custodial Node.js Express Gateway (`X-Gateway-Key`) using role-attributed `Org1MSP` (`exporter`/`admin`) & `Org2MSP` (`bank`/`buyer`) certs |
-| `postman/` | Runnable Postman collection (`9` folders, `70` items / `87` Newman requests / `78` assertions) with negative security & compliance tests |
+| `postman/` | Runnable Postman collection (`10` folders, `79` items) with negative security, compliance, ownership & hardening tests |
 | `reference-data/` | Real **2023 UN Comtrade** mirror-import unit-price dataset (`comtrade_unit_prices.json`) for anomaly flagging |
 | `scripts/` | Encrypted AES-256-CBC + HMAC backup (`backup-db.ps1`), restore/verify (`restore-db.ps1`), and `/api/health` monitoring (`health-monitor.ps1` / `.sh`) |
 | `.github/workflows/ci.yml` | GitHub Actions CI (`dotnet build` + `dotnet test`, `frontend` build, ephemeral SQL Server + Newman offline contract suite) |
