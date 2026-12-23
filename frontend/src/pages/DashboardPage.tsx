@@ -28,8 +28,7 @@ const JOURNEY_STEPS = [
 export function DashboardPage() {
   const { user } = useAuth();
   const canViewBuyers = user?.role === 'Exporter' || user?.role === 'Admin';
-  const canViewOrders =
-    user?.role === 'Exporter' || user?.role === 'Buyer' || user?.role === 'Admin' || user?.role === 'Bank';
+  const canViewOrders = user?.role === 'Exporter' || user?.role === 'Buyer' || user?.role === 'Admin';
 
   const summaryQuery = useQuery({
     queryKey: ['dashboard-summary'],
@@ -39,12 +38,14 @@ export function DashboardPage() {
   const summary = summaryQuery.data;
   const shipmentsTotal = summary?.activeShipmentsCount ?? 0;
   const ordersTotal = summary?.ordersCount ?? 0;
+  const ordersInProduction = summary?.ordersInProductionCount ?? 0;
   const buyersTotal = summary?.buyersCount ?? 0;
   const totalSlots = summary?.totalDocSlots ?? 0;
   const approvedSlots = summary?.approvedSlots ?? 0;
   const uploadedSlots = summary?.uploadedSlots ?? 0;
   const pendingSlots = summary?.pendingSlots ?? 0;
   const readinessPct = summary?.readinessPct ?? 0;
+  const readyToLoadCount = summary?.readyToLoadCount ?? 0;
   const readyToDispatchCount = summary?.readyToDispatchCount ?? 0;
   const dispatchedToConfirmCount = summary?.dispatchedToConfirmCount ?? 0;
   const actionQueue = summary?.actionQueue ?? [];
@@ -59,11 +60,13 @@ export function DashboardPage() {
       tone: 'text-[#2563EB] bg-blue-50',
     },
     {
-      label: user?.role === 'Buyer' ? 'In Transit to Confirm' : 'Ready to Dispatch',
+      label: user?.role === 'Buyer' ? 'In Transit to Confirm' : user?.role === 'Admin' ? 'Ready to Load (3/3)' : 'Ready to Dispatch',
       value:
         user?.role === 'Buyer'
           ? dispatchedToConfirmCount
-          : readyToDispatchCount,
+          : user?.role === 'Admin'
+            ? readyToLoadCount
+            : readyToDispatchCount,
       to: '/shipments',
       icon: CheckCircle2,
       tone: 'text-emerald-700 bg-emerald-50',
@@ -71,11 +74,18 @@ export function DashboardPage() {
     ...(canViewOrders
       ? [
           {
-            label: 'Export Orders',
-            value: ordersTotal,
+            label: 'Orders in Production',
+            value: ordersInProduction,
             to: '/orders',
             icon: Package,
             tone: 'text-indigo-700 bg-indigo-50',
+          },
+          {
+            label: 'Total Export Orders',
+            value: ordersTotal,
+            to: '/orders',
+            icon: Package,
+            tone: 'text-sky-700 bg-sky-50',
           },
         ]
       : []),
@@ -139,17 +149,15 @@ export function DashboardPage() {
                   </Button>
                 </Link>
               )}
-              {user?.role !== 'Admin' && (
-                <Link to="/verify">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="bg-white/10 border-white/25 text-white hover:bg-white/20"
-                  >
-                    Verify a PDF
-                  </Button>
-                </Link>
-              )}
+              <Link to="/verify">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="bg-white/10 border-white/25 text-white hover:bg-white/20"
+                >
+                  Verify a PDF
+                </Button>
+              </Link>
             </div>
           </div>
 

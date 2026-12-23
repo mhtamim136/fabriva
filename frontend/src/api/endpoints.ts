@@ -71,7 +71,7 @@ export const authApi = {
   me: () => apiRequest<{ user: UserDto }>('/api/auth/me'),
   logout: () =>
     apiRequest<{ message: string }>('/api/auth/logout', { method: 'POST' }),
-  register: (payload: { name: string; email: string; password: string; role: UserRole }) =>
+  register: (payload: { name: string; email: string; password: string; role: UserRole; office_address?: string | null }) =>
     apiRequest<{ message: string; user: UserDto }>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -79,9 +79,27 @@ export const authApi = {
 };
 
 export const usersApi = {
-  getAll: (page = 1, pageSize = 20) =>
-    apiRequest<PagedResultDto<UserDto>>(`/api/users?page=${page}&pageSize=${pageSize}`),
+  getAll: (page = 1, pageSize = 20, search?: string) => {
+    const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (search?.trim()) qs.set('search', search.trim());
+    return apiRequest<PagedResultDto<UserDto>>(`/api/users?${qs.toString()}`);
+  },
   getById: (id: string) => apiRequest<UserDto>(`/api/users/${id}`),
+  updateStatus: (id: string, is_active: boolean) =>
+    apiRequest<{ message: string; user: UserDto }>(`/api/users/${id}/status`, {
+      method: 'PUT',
+      body: JSON.stringify({ is_active }),
+    }),
+  updateRole: (id: string, role: UserRole) =>
+    apiRequest<{ message: string; user: UserDto }>(`/api/users/${id}/role`, {
+      method: 'PUT',
+      body: JSON.stringify({ role }),
+    }),
+  resetPassword: (id: string, new_password: string) =>
+    apiRequest<{ message: string }>(`/api/users/${id}/reset-password`, {
+      method: 'PUT',
+      body: JSON.stringify({ new_password }),
+    }),
   getProfile: (id: string) => apiRequest<UserProfileDto>(`/api/users/${id}/profile`),
   updateProfile: (
     id: string,
@@ -110,9 +128,11 @@ export const dashboardApi = {
   getSummary: () =>
     apiRequest<{
       activeShipmentsCount: number;
+      readyToLoadCount: number;
       readyToDispatchCount: number;
       dispatchedToConfirmCount: number;
       ordersCount: number;
+      ordersInProductionCount: number;
       buyersCount: number;
       totalDocSlots: number;
       approvedSlots: number;

@@ -48,7 +48,7 @@ export function BuyersPage() {
     setEmail('');
     setContactPerson('');
     setUserId('');
-    setExporterUserId(isAdmin ? (exporters[0]?.id ?? '') : '');
+    setExporterUserId('');
     setFormError(null);
     setModalOpen(true);
   };
@@ -121,7 +121,9 @@ export function BuyersPage() {
               className="pl-9"
             />
           </div>
-          <span className="text-xs text-slate-500 ml-auto tabular-nums">{pagedBuyers?.totalCount ?? filtered.length} buyers</span>
+          <span className="text-xs text-slate-500 ml-auto tabular-nums">
+            {isLoading ? 'Loading...' : `${pagedBuyers?.totalCount ?? filtered.length} buyers`}
+          </span>
         </div>
 
         <div className="md:hidden divide-y divide-slate-200">
@@ -210,6 +212,7 @@ export function BuyersPage() {
           pageSize={pagedBuyers?.pageSize ?? pageSize}
           totalCount={pagedBuyers?.totalCount ?? 0}
           totalPages={pagedBuyers?.totalPages ?? 0}
+          loading={isLoading}
           onPageChange={setPage}
         />
       </Card>
@@ -227,16 +230,16 @@ export function BuyersPage() {
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
             <FieldLabel label="Company Name" required />
-            <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Nordic Apparel AB" />
+            <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Enter company name" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <FieldLabel label="Country" required />
-              <Input required value={country} onChange={(e) => setCountry(e.target.value)} placeholder="Sweden" />
+              <Input required value={country} onChange={(e) => setCountry(e.target.value)} placeholder="Enter country" />
             </div>
             <div>
               <FieldLabel label="Contact Person" />
-              <Input value={contactPerson} onChange={(e) => setContactPerson(e.target.value)} placeholder="Erik Lindqvist" />
+              <Input value={contactPerson} onChange={(e) => setContactPerson(e.target.value)} placeholder="Enter contact name" />
             </div>
           </div>
           <div>

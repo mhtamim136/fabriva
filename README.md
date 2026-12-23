@@ -12,6 +12,8 @@
 ![SQL Server](https://img.shields.io/badge/SQL_Server-EF_Core-CC2927?style=flat-square)
 ![Hyperledger Fabric](https://img.shields.io/badge/Hyperledger_Fabric-v2.5_LTS-2F3134?style=flat-square)
 
+**Live Demo:** [getfabriva.vercel.app](https://getfabriva.vercel.app) &nbsp;•&nbsp; **API:** [fabriva-api.runasp.net](http://fabriva-api.runasp.net)
+
 </div>
 
 ---
@@ -20,13 +22,13 @@
 
 **FABRIVA** is a full-stack export compliance and shipment verification platform built for fabric and apparel exporters, issuing banks, port authorities, and international buyers.
 
-Every shipment automatically initializes a mandatory **5-document compliance checklist**. The assigned advising **Bank** anchors structured **LC** terms + PDF (RFC 8785 canonical JSON hash + SHA-256), verifies **Commercial Invoice** & **Packing List** against LC terms, and **Port Authority (`Admin`)** clears pre-loading (`3/3`) and final post-loading dispatch (`Bill of Lading` + `Certificate of Origin`). All transitions, role identities, and document immutability (`AnchorLC` overwrite & `RegisterDocument` hash-conflict checks) are enforced directly inside Hyperledger Fabric chaincode `v5.0`, giving buyers honest tamper verification (`VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, or `Superseded`).
+Every shipment automatically initializes a mandatory **5-document compliance checklist**. The assigned advising **Bank** anchors structured **LC** terms + PDF (RFC 8785 canonical JSON hash + SHA-256), verifies **Commercial Invoice** & **Packing List** against LC terms, and **Port Authority (`Admin`)** clears pre-loading (`3/3`) and final post-loading dispatch (`Bill of Lading` + `Certificate of Origin`). All transitions, role identities, post-dispatch locks, and document immutability (`AnchorLC` overwrite, `Superseded` locks & `RegisterDocument` hash-conflict checks) are enforced directly inside Hyperledger Fabric chaincode `v6.0`, giving buyers honest tamper verification (`VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, or `Superseded`).
 
 ---
 
 ## Key Capabilities
 
-* **Two-Stage Loading & UCP 600 Release Gate:** **Approve Loading** is restricted to **Port Authority (`Admin`)** across API, gateway, and chaincode `v5.0`, requiring `3` pre-loading documents (`LC`, `Commercial Invoice`, `Packing List`); final **Dispatch** (`Exporter` only) requires `Bill of Lading` + `Certificate of Origin`.
+* **Two-Stage Loading & UCP 600 Release Gate:** **Approve Loading** is restricted to **Port Authority (`Admin`)** across API, gateway, and chaincode `v6.0`, requiring `3` pre-loading documents (`LC`, `Commercial Invoice`, `Packing List`); final **Dispatch** (`Exporter` only) requires `Bill of Lading` + `Certificate of Origin`.
 * **Bank-Anchored Structured LC & Role Split:** Assigned advising **Bank** anchors structured LC terms (`data_hash` via RFC 8785 canonical JSON) + PDF (`POST /api/shipments/{id}/lc`), signs `LC` supersede transactions, and verifies `Commercial Invoice` / `Packing List`; **Port Authority (`Admin`)** verifies `Bill of Lading` & `Certificate of Origin` (Carrier/Chamber direct issuance planned for Phase 2).
 * **Pre-Check vs Attestation, LC Cap & Waiver Flow:** Invoice pre-checks enforce exact labeled `Total` extraction, strict numeric boundaries (preventing `50,000` matching `50,000,000.00`), non-partial LC rules, and cumulative partial shipment caps against the LC/order amount. `shipment_amount` locks once `Commercial Invoice` is attested (`409`). Mismatches log `precheck_status = Failed` + `discrepancy_summary` (`201`) for `/api/documents/review-queue` and **Buyer waiver** (`POST /api/documents/{id}/waive`); `SystemDataMatched` never opens a gate automatically.
 * **Honest Verification & Recoverable Ordered Outbox:** `Verify` distinguishes `VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, and `Superseded`. SQL mutations + ordered `LedgerOutbox` events (`sequence_number` + `aggregate_id`) commit in one transaction, with `GET /api/admin/outbox/failed`, `POST /api/admin/outbox/{id}/retry`, and `failedOutboxCount` alerting in `/api/health`.
@@ -55,11 +57,11 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 
 | Path | Description |
 | :--- | :--- |
-| `ExportDocTrackerPlatform/` | Strict 3-Tier `.NET 10` Web API solution (`API`, `BLL`, `DAL`, `Tests`), `49` API endpoints (`+ /health` alias), `10` entities, `9` EF Core migrations, `20` xUnit unit tests (incl. OCR & UN Comtrade) |
-| `frontend/` | React + TypeScript + Vite + Tailwind CSS v4 web application (`http://localhost:5173`) |
-| `fabric-network/` | Hyperledger Fabric `test-network` (`exportchannel`), TypeScript chaincode `v5.0` (`chaincode/export-docs`), and `scripts/issue-role-certs.ps1` |
+| `ExportDocTrackerPlatform/` | Strict 3-Tier `.NET 10` Web API solution (`API`, `BLL`, `DAL`, `Tests`), `52` API endpoints (`+ /health` alias), `10` entities, `10` EF Core migrations, `20` xUnit unit tests (incl. OCR & UN Comtrade) |
+| `frontend/` | React + TypeScript + Vite + Tailwind CSS v4 web application ([getfabriva.vercel.app](https://getfabriva.vercel.app) • local `http://localhost:5173`) |
+| `fabric-network/` | Hyperledger Fabric `test-network` (`exportchannel`), TypeScript chaincode `v6.0` (`chaincode/export-docs`), and `scripts/issue-role-certs.ps1` |
 | `fabric-gateway/` | Authenticated custodial Node.js Express Gateway (`X-Gateway-Key`) using role-attributed `Org1MSP` (`exporter`/`admin`) & `Org2MSP` (`bank`/`buyer`) certs |
-| `postman/` | Runnable Postman collection (`10` folders, `79` items) with negative security, compliance, ownership & hardening tests |
+| `postman/` | Runnable Postman collection (`11` folders, `87` items) with negative security, compliance, ownership & hardening tests |
 | `reference-data/` | Real **2023 UN Comtrade** mirror-import unit-price dataset (`comtrade_unit_prices.json`) for anomaly flagging |
 | `scripts/` | Encrypted AES-256-CBC + HMAC backup (`backup-db.ps1`), restore/verify (`restore-db.ps1`), and `/api/health` monitoring (`health-monitor.ps1` / `.sh`) |
 | `.github/workflows/ci.yml` | GitHub Actions CI (`dotnet build` + `dotnet test`, `frontend` build, ephemeral SQL Server + Newman offline contract suite) |
@@ -82,10 +84,10 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 Double-click [`start-fabric-gateway.bat`](start-fabric-gateway.bat) from the repository root, or start manually:
 
 ```bash
-# Terminal 1 (Git Bash) — Hyperledger Fabric network & chaincode v4.0
+# Terminal 1 (Git Bash) — Hyperledger Fabric network & chaincode v6.0
 cd fabric-network/test-network
 ./network.sh up createChannel -c exportchannel
-./network.sh deployCC -c exportchannel -ccn export-docs -ccp ../chaincode/export-docs -ccl typescript -ccv 4.0 -ccs 1
+./network.sh deployCC -c exportchannel -ccn export-docs -ccp ../chaincode/export-docs -ccl typescript -ccv 6.0 -ccs 7
 ```
 
 ```powershell

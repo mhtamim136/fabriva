@@ -1,4 +1,5 @@
-import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Copy, X } from 'lucide-react';
 import { cn, shortHash } from '../lib/utils';
 
@@ -136,6 +137,13 @@ const STATUS_DISPLAY: Record<string, string> = {
   Attested: 'Approved',
   DatabaseFallback: 'Local Record',
   Ledger: 'Synced',
+  VerifiedOnLedger: 'Verified on Ledger',
+  LedgerUnavailable_CacheOnly: 'Verified (Local)',
+  IntegrityMismatch: 'Integrity Mismatch',
+  NeedsReview: 'Needs Review',
+  NotRun: 'Not Checked',
+  Inactive: 'Deactivated',
+  Active: 'Active',
 };
 
 export function StatusBadge({
@@ -202,24 +210,51 @@ export function Modal({
   children: ReactNode;
   maxWidth?: string;
 }) {
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-[1px] p-4">
-      <div className={cn('w-full rounded-xl border border-slate-200 bg-white shadow-2xl', maxWidth)}>
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-[1px] p-4 overflow-y-auto"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div
+        className={cn('w-full rounded-xl border border-slate-200 bg-white shadow-2xl my-auto', maxWidth)}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
           <h3 className="text-base font-semibold text-slate-900">{title}</h3>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close modal"
             className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="p-5 max-h-[80vh] overflow-y-auto">{children}</div>
+        <div className="p-5 max-h-[82vh] overflow-y-auto">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

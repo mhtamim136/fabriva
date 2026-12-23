@@ -17,7 +17,7 @@ import {
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { BrandLogo } from '../components/BrandMark';
-import { Button, Card, FieldLabel, Input } from '../components/ui';
+import { Button, Card, FieldLabel, Input, Modal } from '../components/ui';
 
 const SAVED_EMAIL_KEY = 'fabriva_saved_email';
 
@@ -51,6 +51,7 @@ export function LoginPage() {
   const [recoveryCode, setRecoveryCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   if (!loading && user) {
     return <Navigate to="/dashboard" replace />;
@@ -312,9 +313,13 @@ export function LoginPage() {
                   />
                   Remember my email
                 </label>
-                <span className="text-[11px] text-slate-400">
-                  Browser autofill supported
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setForgotOpen(true)}
+                  className="text-xs font-medium text-[#2563EB] hover:underline cursor-pointer"
+                >
+                  Forgot password?
+                </button>
               </div>
 
               <Button type="submit" disabled={submitting} className="w-full py-2.5">
@@ -330,10 +335,27 @@ export function LoginPage() {
               Protected Session
             </span>
             <span>·</span>
-            <span>Account issues? Contact your Port Authority Admin.</span>
+            <span>Account issues? Contact your system administrator.</span>
           </div>
         </div>
       </div>
+
+      <Modal open={forgotOpen} title="Password Reset Assistance" onClose={() => setForgotOpen(false)}>
+        <div className="space-y-3 text-sm text-slate-600">
+          <p>
+            For security reasons, workspace passwords cannot be reset automatically via public links.
+          </p>
+          <p>
+            Please contact your organization&apos;s administrator to reset your password or clear a temporary lockout from the <strong>Team &amp; Roles</strong> panel.
+          </p>
+          <p className="text-xs text-slate-500">
+            If you still have your password and lost your authenticator app, enter your email and password first and choose <strong>Use a one-time recovery code</strong>.
+          </p>
+          <div className="flex justify-end pt-2">
+            <Button onClick={() => setForgotOpen(false)}>Got it</Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

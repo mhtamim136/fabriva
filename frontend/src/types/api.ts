@@ -48,6 +48,7 @@ export interface UserDto {
   name: string;
   email: string;
   role: UserRole;
+  is_active?: boolean;
   two_factor_enabled?: boolean;
   UserProfile: UserProfileDto | null;
 }
@@ -127,6 +128,8 @@ export interface ShipmentHistoryEventDto {
   event_type: string;
   timestamp: string;
   details: string;
+  actor_name?: string | null;
+  actor_role?: string | null;
   tx_id: string | null;
 }
 

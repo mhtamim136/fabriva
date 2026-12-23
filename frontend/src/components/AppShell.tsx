@@ -33,7 +33,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/buyers', label: 'Buyers', shortLabel: 'Buyers', section: 'Workspace', icon: Building2, roles: ['Exporter', 'Admin'] },
   { to: '/orders', label: 'Export Orders', shortLabel: 'Orders', section: 'Workspace', icon: ClipboardList, roles: ['Exporter', 'Buyer', 'Admin'] },
   { to: '/shipments', label: 'Shipments', shortLabel: 'Shipments', section: 'Compliance', icon: Anchor },
-  { to: '/verify', label: 'Verify Document', shortLabel: 'Verify', section: 'Compliance', icon: ShieldCheck, roles: ['Buyer', 'Bank', 'Exporter'] },
+  { to: '/verify', label: 'Verify Document', shortLabel: 'Verify', section: 'Compliance', icon: ShieldCheck, roles: ['Buyer', 'Bank', 'Exporter', 'Admin'] },
   { to: '/admin/users', label: 'Team & Roles', shortLabel: 'Team', section: 'Account', icon: Users, roles: ['Admin'] },
   { to: '/profile', label: 'Profile & Security', shortLabel: 'Profile', section: 'Account', icon: UserCog },
 ];

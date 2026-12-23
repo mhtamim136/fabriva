@@ -167,8 +167,8 @@ export function ProfilePage() {
 
   const handlePasswordSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (newPassword.length < 6) {
-      notify('New password must be at least 6 characters.', 'error');
+    if (newPassword.length < 8) {
+      notify('New password must be at least 8 characters.', 'error');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -287,7 +287,7 @@ export function ProfilePage() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
               <span className="text-[11px] text-slate-400">
-                Email and role changes are managed by Port Authority Admin.
+                Email and role changes are managed by your system administrator.
               </span>
               <Button type="submit" disabled={updateMutation.isPending}>
                 <Save className="h-4 w-4" />
@@ -337,10 +337,10 @@ export function ProfilePage() {
                 <Input
                   type={showNew ? 'text' : 'password'}
                   required
-                  minLength={6}
+                  minLength={8}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
+                  placeholder="Minimum 8 characters"
                   className="pr-10"
                 />
                 <button
@@ -373,7 +373,7 @@ export function ProfilePage() {
               <Input
                 type={showNew ? 'text' : 'password'}
                 required
-                minLength={6}
+                minLength={8}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter new password"

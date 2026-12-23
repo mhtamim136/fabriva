@@ -4,6 +4,8 @@
 
 Course: **Advanced Programming With .NET [B], AIUB**
 
+**Live Deployment:** Frontend: https://getfabriva.vercel.app | API: http://fabriva-api.runasp.net
+
 | Member | Role & Ownership |
 | :--- | :--- |
 | Md. Murad Hasan | Team Lead & Lead Full-Stack Engineer — System Architecture, Auth/Security, Database, Blockchain & Chaincode, CI/CD, Testing & Deployment |
@@ -17,7 +19,7 @@ Course: **Advanced Programming With .NET [B], AIUB**
 
 ### 1. Abstract
 
-FABRIVA is an export documentation and shipment verification platform for garment exporters, trade banks, port authorities, and international buyers. Every shipment tracks a mandatory 5-document checklist across a two-stage release gate (`LoadingApproved` → `Dispatched` → `Delivered`). The assigned advising bank anchors structured Letter of Credit (LC) terms and PDF hashes on Hyperledger Fabric (`export-docs` `v5.0`), validates invoices and packing lists, and port authority (`Admin`) clears pre-loading (`3/3`) and final post-loading transport documents. Buyers can independently verify any PDF copy and receive an honest ledger-backed verdict (`VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, or `Superseded`).
+FABRIVA is an export documentation and shipment verification platform for garment exporters, trade banks, port authorities, and international buyers. Every shipment tracks a mandatory 5-document checklist across a two-stage release gate (`LoadingApproved` → `Dispatched` → `Delivered`). The assigned advising bank anchors structured Letter of Credit (LC) terms and PDF hashes on Hyperledger Fabric (`export-docs` `v6.0`), validates invoices and packing lists, and port authority (`Admin`) clears pre-loading (`3/3`) and final post-loading transport documents. Buyers can independently verify any PDF copy and receive an honest ledger-backed verdict (`VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, or `Superseded`).
 
 ### 2. Problem Background
 
@@ -33,7 +35,7 @@ Garment exports rely on documents exchanged between multiple organizations: Lett
 
 - Anchor bank-issued LC terms and PDF fingerprints as the trust root on Hyperledger Fabric.
 - Separate automated pre-checks (`PrecheckStatus`) from human authority attestation (`AttestStatus`).
-- Enforce role, ownership, field-locking, and state-machine gates in both the ASP.NET Core API and Fabric chaincode `v5.0`.
+- Enforce role, ownership, field-locking, and state-machine gates in both the ASP.NET Core API and Fabric chaincode `v6.0`.
 - Preserve honest verification states when documents are replaced, rejected, tampered, or when the ledger is unreachable.
 - Keep data integrity resilient offline through a single-transaction ordered SQL outbox (`LedgerOutbox`).
 
@@ -47,7 +49,7 @@ Garment exports rely on documents exchanged between multiple organizations: Lett
 | Single rigid dispatch gate | Two-stage gate: pre-loading = `LC` + `CommercialInvoice` + `PackingList` (3); dispatch = all 5 (`+ BillOfLading`, `CertificateOfOrigin`) |
 | Mismatches blocked upload blindly | PDF mismatch logs `precheck_status = Failed` + `discrepancy_summary` (`201`) for review queue; unwaived attest returns `409` until Buyer waives or rejects |
 | Replaced/offline docs falsely looked Verified | Verify returns `VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, or `Superseded` |
-| Chaincode accepted any status string | Chaincode `v5.0` enforces role certs, state transitions, and document attestation checks on-chain |
+| Chaincode accepted any status string | Chaincode `v6.0` enforces role certs, state transitions, and document attestation checks on-chain |
 | Cross-tenant access & link hijacking | Admin-only bank & buyer-user linking; strict `Exporter`, `Bank`, and `Buyer` ownership checks; `X-Gateway-Key` auth; login rate limit (`429`) |
 
 ### 5. Users, Roles & UCP 600 Alignment
@@ -81,7 +83,7 @@ SQL Server   Local / S3 PDF    Node.js Fabric Gateway (:5101, X-Gateway-Key)
 
 ### 7. Workflow & Human-in-the-Loop Pre-Check
 
-1. Bank anchors structured LC (`lc_number`, `lc_amount`, `lc_currency`, `lc_expiry_date`) + PDF → `file_hash` (PDF SHA-256) and `data_hash` (RFC 8785 canonical JSON SHA-256) anchored on Fabric `v5.0`.
+1. Bank anchors structured LC (`lc_number`, `lc_amount`, `lc_currency`, `lc_expiry_date`) + PDF → `file_hash` (PDF SHA-256) and `data_hash` (RFC 8785 canonical JSON SHA-256) anchored on Fabric `v6.0`.
 2. Exporter uploads `CommercialInvoice` and `PackingList`. Exact token/decimal regex checks (including partial shipment `shipment_amount`) run automatically:
    - Readable match → `precheck_status = Passed`, `system_data_matched = true` (never opens any gate automatically).
    - Scanned/image PDF → falls back to open-source OCR (`PDFtoImage` + `Tesseract` `eng.traineddata`); if still unreadable, `precheck_status = NeedsReview`, `requires_manual_review = true`.
@@ -104,7 +106,7 @@ SQL Server   Local / S3 PDF    Node.js Fabric Gateway (:5101, X-Gateway-Key)
 - `DocumentVerification` — audit trail of every verify attempt and ledger response.
 - `LedgerOutbox` — ordered transactional outbox (`sequence_number`, `aggregate_id`) for crash-safe FIFO ledger sync.
 
-### 9. Hyperledger Fabric Chaincode `v5.0`
+### 9. Hyperledger Fabric Chaincode `v6.0`
 
 - **Identity Enforcement:** Verifies both peer MSP and X.509 attribute `fabriva.role` (`1.2.3.4.5.6.7.8.1`): `Org1MSP` (`exporter`, `admin`) and `Org2MSP` (`bank`, `buyer`).
 - **On-Chain Transactions:** `RegisterDocument`, `AnchorLC`, `AttestDocument`, `RevokeDocument`, `SupersedeDocument`, `ResetShipmentLoadingApproval`, `UpdateShipmentStatus`, `VerifyDocument`, `GetDocumentHistory`, `GetShipmentHistory`.
@@ -129,7 +131,7 @@ SQL Server   Local / S3 PDF    Node.js Fabric Gateway (:5101, X-Gateway-Key)
 - **xUnit Unit Tests** (`ExportDocTrackerPlatform.Tests`, `net10.0`): **`20/20` passed** (`DocumentContentValidator` strict labeled total & boundary regex, cross-doc quantity/carton/weight reconciliation, `CanonicalJsonHasher` determinism, `TotpHelper`, `RowVersionHelper`, `PaginationHelper`, and live `PdfOcrFallbackTextExtractor` OCR integration on `07_Commercial_Invoice_SCANNED_OCR.pdf`).
 - **CI / Ops Scripts:** `.github/workflows/ci.yml` (`dotnet build`/`test`, `frontend` build, ephemeral SQL Server + Newman offline contract suite), `scripts/backup-db.ps1` (JSON backup + retention pruning), and `scripts/health-monitor.ps1`/`.sh` (local log + optional webhook alert).
 - Includes negative tests: exporter LC upload `403`, non-admin bank create `403`, admin attesting invoice `403`, duplicate attest `409`, reject without reason `400`, replaced doc `Superseded`, locked order edit `409`, missing/stale `row_version` `400`/`409`, pagination bounds clamp (`page=1, pageSize=100`), 5th failed login lockout `423`, tampered copy `IntegrityMismatch`, and health probe `200`.
-- **Additional Live Checks:** Gateway `X-Gateway-Key` (`401`/`200`), ownership isolation (`403`), login rate limit (`429`), offline verify (`LedgerUnavailable_CacheOnly`), chaincode `v5.0` gate rejections (`500`), UCP 600 waiver E2E flow (`200`), S3 (`RustFS`) upload/download round-trip (`201`/`200`), `dotnet build` (`0` warnings/errors), and frontend Vite build.
+- **Additional Live Checks:** Gateway `X-Gateway-Key` (`401`/`200`), ownership isolation (`403`), login rate limit (`429`), offline verify (`LedgerUnavailable_CacheOnly`), chaincode `v6.0` gate rejections (`500`), UCP 600 waiver E2E flow (`200`), S3 (`RustFS`) upload/download round-trip (`201`/`200`), `dotnet build` (`0` warnings/errors), and frontend Vite build.
 
 ### 12. Limitations & Conclusion
 
@@ -209,7 +211,10 @@ All 7 list endpoints (`users`, `buyers`, `banks`, `export-orders`, `shipments`, 
 - `GET /api/users/{id}` — `Admin` (`200`, `404`).
 - `GET /api/users/{id}/profile` — `Admin` or self (`200`, `403`, `404`).
 - `PUT /api/users/{id}/profile` — Self only (`200`, `403`).
-- `PUT /api/users/{id}/password` — Self only (`200`, `400` wrong current password, `403`).
+- `PUT /api/users/{id}/password` — Self only (min 8 chars, `200`, `400` wrong current password, `403`).
+- `PUT /api/users/{id}/status` — **`Admin` only**. Body: `{ "is_active": false | true }`. Deactivates/reactivates account without deleting audit history (cannot deactivate self → `409`). Deactivated accounts cannot sign in (`403`).
+- `PUT /api/users/{id}/role` — **`Admin` only**. Body: `{ "role": "Exporter" | "Buyer" | "Bank" | "Admin" }` (cannot demote self → `409`).
+- `PUT /api/users/{id}/reset-password` — **`Admin` only**. Body: `{ "new_password": "NewPassword@123" }` (min 8 chars, clears login lockout).
 
 #### Banks (4 endpoints)
 
@@ -271,7 +276,7 @@ All 7 list endpoints (`users`, `buyers`, `banks`, `export-orders`, `shipments`, 
 - `GET /api/documents/{id}/file` — Scoped PDF stream (`application/pdf`, `200`, `403`, `404`).
 - `POST /api/documents/{id}/attest` — `Bank` for `CommercialInvoice`/`PackingList`/`LC`; `Admin` for `BillOfLading`/`CertificateOfOrigin`. Body: `{ "decision": "Attested" | "Rejected", "reason": "..." }`. `reason` is required for `Rejected` (`400`). Duplicate `Attested` or unwaived `Failed` discrepancy returns **`409`**.
 - `POST /api/documents/{id}/waive` — Owner **`Buyer`** only. Body: `{ "note": "Accepting discrepancy..." }`. Allows authority to attest a `Failed` pre-check doc (`200`, `400`, `403`, `409`).
-- `POST /api/documents/{id}/verify` — `Buyer`, `Bank`, `Exporter` (scoped). Returns `VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, or `Superseded`.
+- `POST /api/documents/{id}/verify` — `Buyer`, `Bank`, `Exporter`, `Admin` (scoped). Returns `VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, or `Superseded`.
 
 ```json
 {
@@ -291,7 +296,27 @@ All 7 list endpoints (`users`, `buyers`, `banks`, `export-orders`, `shipments`, 
 
 - `POST /api/documents/{id}/retry-ledger` — Owner `Exporter` / `Admin` (`200`, `403`, `409` on replaced doc, `503` if gateway offline).
 
-### 16. Business Rules Quick Reference
+### 16. UN Comtrade Reference-Price Anomaly Check & Optimistic Concurrency (`row_version`)
+
+- **2023 UN Comtrade Benchmark (`reference-data/comtrade_unit_prices.json`):** Contains 18 real mirror-import average unit prices (`HS 610910`, `610510`, `620342` for Bangladesh exports across 6 partner countries). When a `CommercialInvoice` is uploaded, the system flags unit prices below **40%** or above **300%** of the destination benchmark as `precheck_status = Failed` for manual review without blocking upload. Source: UN Comtrade Database Public Preview API v1 (`2023`, analytical/academic attribution license).
+- **Optimistic Concurrency (`row_version`):** Mutating `PUT`/`POST` calls on Buyers, Banks, Orders, Shipments, and Documents require the Base64 `row_version` returned by the latest `GET`. Missing/invalid tokens return `400 Bad Request`; stale tokens return `409 Conflict`.
+
+```json
+// Example PUT /api/export-orders/{id} request
+{
+  "product_description": "Men's Cotton Polo Shirts",
+  "quantity": 5000,
+  "total_amount": 35000.00,
+  "row_version": "AAAAAAAAB9E="
+}
+
+// Stale token response (409 Conflict)
+{
+  "message": "This record was modified by another user. Please refresh and try again."
+}
+```
+
+### 17. Business Rules Quick Reference
 
 - **Pre-Loading Gate (3):** `LC` + `CommercialInvoice` + `PackingList`.
 - **Dispatch Gate (5):** Pre-Loading (3) + `BillOfLading` + `CertificateOfOrigin` + `bl_number` set.

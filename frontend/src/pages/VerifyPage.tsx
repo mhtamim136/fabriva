@@ -37,7 +37,7 @@ export function VerifyPage() {
   const effectiveShipmentId =
     selectedShipmentId && shipments.some((s) => s.id === selectedShipmentId)
       ? selectedShipmentId
-      : (shipments[0]?.id ?? '');
+      : '';
 
   const docsQuery = useQuery({
     queryKey: ['shipment-docs', effectiveShipmentId],
@@ -49,7 +49,7 @@ export function VerifyPage() {
   const effectiveDocId =
     selectedDocId && activeDocs.some((d) => d.id === selectedDocId)
       ? selectedDocId
-      : (activeDocs[0]?.id ?? '');
+      : '';
 
   const handleDrop = (e: DragEvent<HTMLLabelElement>) => {
     e.preventDefault();
@@ -131,13 +131,16 @@ export function VerifyPage() {
                   disabled={activeDocs.length === 0}
                 >
                   {activeDocs.length === 0 ? (
-                    <option value="">No uploaded documents yet</option>
+                    <option value="">{effectiveShipmentId ? 'No uploaded documents yet' : 'Select a shipment first'}</option>
                   ) : (
-                    activeDocs.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {DOCUMENT_LABELS[d.document_type]} — {d.file_name}
-                      </option>
-                    ))
+                    <>
+                      <option value="">Select document...</option>
+                      {activeDocs.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {DOCUMENT_LABELS[d.document_type]} — {d.file_name}
+                        </option>
+                      ))}
+                    </>
                   )}
                 </Select>
               </div>
@@ -186,7 +189,7 @@ export function VerifyPage() {
             )}
 
             <div className="flex justify-end">
-              <Button type="submit" disabled={submitting || !effectiveDocId} className="w-full sm:w-auto">
+              <Button type="submit" disabled={submitting || !effectiveDocId || !file} className="w-full sm:w-auto">
                 <FileCheck2 className="h-4 w-4" />
                 {submitting ? 'Checking File...' : 'Check Authenticity'}
               </Button>

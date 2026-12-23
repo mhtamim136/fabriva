@@ -70,8 +70,8 @@ export function ShipmentDetailPage() {
   const [lcNumber, setLcNumber] = useState('');
   const [lcAmount, setLcAmount] = useState('');
   const [lcCurrency, setLcCurrency] = useState('USD');
-  const [lcExpiry, setLcExpiry] = useState('2027-06-30');
-  const [lcPartialAllowed, setLcPartialAllowed] = useState(true);
+  const [lcExpiry, setLcExpiry] = useState('');
+  const [lcPartialAllowed, setLcPartialAllowed] = useState(false);
   const [lcFile, setLcFile] = useState<File | null>(null);
 
   const shipmentQuery = useQuery({
@@ -372,23 +372,45 @@ export function ShipmentDetailPage() {
                 <Button
                   size="sm"
                   variant={preLoadingReady ? 'success' : 'outline'}
-                  disabled={approveLoadingMutation.isPending}
+                  disabled={!preLoadingReady || approveLoadingMutation.isPending}
+                  title={
+                    preLoadingReady
+                      ? 'All 3 pre-loading documents are approved — click to approve loading'
+                      : `Locked until LC, Commercial Invoice, and Packing List are approved (${preLoadingAttestedCount}/3)`
+                  }
                   onClick={() => approveLoadingMutation.mutate()}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  {approveLoadingMutation.isPending ? 'Approving...' : 'Approve Loading (3/3)'}
+                  {approveLoadingMutation.isPending
+                    ? 'Approving...'
+                    : preLoadingReady
+                      ? 'Approve Loading (3/3)'
+                      : `Loading Locked (${preLoadingAttestedCount}/3)`}
                 </Button>
               )}
 
               {isEditable && user?.role === 'Exporter' && (
                 <Button
                   size="sm"
-                  variant={isLoadingApproved && allAttested ? 'success' : 'primary'}
-                  disabled={dispatchMutation.isPending}
+                  variant={isLoadingApproved && allAttested ? 'success' : 'outline'}
+                  disabled={!(isLoadingApproved && allAttested) || dispatchMutation.isPending}
+                  title={
+                    isLoadingApproved && allAttested
+                      ? 'All 5 documents approved and loading cleared — ready to dispatch'
+                      : !isLoadingApproved
+                        ? 'Requires Admin loading approval (3/3 pre-load docs) first'
+                        : `Requires all 5 documents approved (${attestedCount}/5)`
+                  }
                   onClick={() => dispatchMutation.mutate()}
                 >
                   <Send className="h-3.5 w-3.5" />
-                  {dispatchMutation.isPending ? 'Dispatching...' : 'Final Dispatch'}
+                  {dispatchMutation.isPending
+                    ? 'Dispatching...'
+                    : isLoadingApproved && allAttested
+                      ? 'Final Dispatch'
+                      : !isLoadingApproved
+                        ? `Dispatch Locked (Pre-Load ${preLoadingAttestedCount}/3)`
+                        : `Dispatch Locked (${attestedCount}/5)`}
                 </Button>
               )}
 
@@ -477,7 +499,7 @@ export function ShipmentDetailPage() {
             const activeDoc = docs.find((d) => d.document_type === docType && !d.is_replaced);
             const canVerify =
               Boolean(activeDoc) &&
-              (user?.role === 'Buyer' || user?.role === 'Bank' || user?.role === 'Exporter');
+              (user?.role === 'Buyer' || user?.role === 'Bank' || user?.role === 'Exporter' || user?.role === 'Admin');
             const canRetryLedger =
               Boolean(activeDoc) &&
               (user?.role === 'Exporter' || user?.role === 'Admin') &&
@@ -518,7 +540,15 @@ export function ShipmentDetailPage() {
                     setRejectReason('');
                   }
                 }}
-                onAnchorLc={() => setLcOpen(true)}
+                onAnchorLc={() => {
+                  setLcNumber('');
+                  setLcAmount('');
+                  setLcCurrency('');
+                  setLcExpiry('');
+                  setLcPartialAllowed(false);
+                  setLcFile(null);
+                  setLcOpen(true);
+                }}
                 onWaive={() => {
                   if (activeDoc) {
                     setWaiveDocId(activeDoc.id);
@@ -552,7 +582,7 @@ export function ShipmentDetailPage() {
               <tbody className="divide-y divide-slate-200">
                 {replacedDocs.map((d) => (
                   <tr key={d.id}>
-                    <td className="px-4 py-2.5 font-medium">{d.document_type}</td>
+                    <td className="px-4 py-2.5 font-medium">{DOCUMENT_LABELS[d.document_type]}</td>
                     <td className="px-4 py-2.5 text-slate-600">{d.file_name}</td>
                     <td className="px-4 py-2.5"><HashChip value={d.file_hash} /></td>
                     <td className="px-4 py-2.5"><HashChip value={d.ledger_tx_id} /></td>
@@ -611,22 +641,41 @@ export function ShipmentDetailPage() {
               <div className="text-xs text-slate-400">No events recorded yet.</div>
             ) : (
               <div className="relative pl-5 space-y-3 before:absolute before:left-1.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
-                {history.fallback_events.map((ev, idx) => (
+                {history.fallback_events.map((ev, idx) => {
+                  const eventLabel: Record<string, string> = {
+                    LoadingApproved: 'Loading Approved',
+                    DocumentUploaded: 'Document Uploaded',
+                    DocumentReplaced: 'Document Replaced',
+                    DocumentApproved: 'Document Approved',
+                    DocumentRejected: 'Document Rejected',
+                    DocumentSuperseded: 'Document Superseded',
+                    DocumentVerified: 'Document Verified',
+                  };
+                  return (
                   <div
                     key={`${ev.timestamp}-${idx}`}
                     className="relative flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs"
                   >
                     <span className="absolute -left-5 top-3.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" />
                     <div className="min-w-0">
-                      <div className="font-semibold text-slate-900">{ev.event_type}</div>
-                      <div className="text-slate-500 mt-0.5 break-all">{ev.details}</div>
+                      <div className="font-semibold text-slate-900">
+                        {eventLabel[ev.event_type] ?? ev.event_type}
+                        {ev.actor_name && (
+                          <span className="ml-2 font-normal text-slate-500">
+                            by <strong className="text-slate-700">{ev.actor_name}</strong>
+                            {ev.actor_role ? ` (${ev.actor_role})` : ''}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-slate-500 mt-0.5 break-words">{ev.details}</div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       {ev.tx_id && <HashChip value={ev.tx_id} label="Tx" />}
                       <span className="text-slate-400">{formatDateTime(ev.timestamp)}</span>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -773,7 +822,7 @@ export function ShipmentDetailPage() {
             </div>
             <div>
               <FieldLabel label="Currency" required />
-              <Input value={lcCurrency} onChange={(e) => setLcCurrency(e.target.value)} required />
+              <Input value={lcCurrency} onChange={(e) => setLcCurrency(e.target.value)} placeholder="e.g. USD" required />
             </div>
           </div>
           <div>

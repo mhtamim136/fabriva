@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Anchor,
@@ -17,6 +18,7 @@ import { documentsApi } from '../api/endpoints';
 import { formatDateTime } from '../lib/utils';
 import type { ChecklistStatus, DocumentDto, DocumentType } from '../types/api';
 import { DOCUMENT_LABELS } from '../types/api';
+import { useToast } from './ToastProvider';
 import { Button, Card, HashChip, StatusBadge } from './ui';
 
 const DOC_ICONS: Record<DocumentType, typeof Landmark> = {
@@ -79,10 +81,46 @@ export function DocumentSlotCard({
   onWaive?: () => void;
   onRetryLedger: () => void;
 }) {
+  const { notify } = useToast();
+  const [viewingFile, setViewingFile] = useState(false);
+  const [fileMissing, setFileMissing] = useState(false);
   const Icon = DOC_ICONS[docType];
   const isRejected = activeDoc?.attest_status === 'Rejected';
   const hasDiscrepancy = activeDoc?.precheck_status === 'Failed' && !activeDoc.waived_by_buyer;
   const approverLabel = requiredSealBy === 'Bank' ? 'Trade Bank' : 'Port Authority';
+
+  const handleViewPdf = async () => {
+    if (!activeDoc) return;
+    setViewingFile(true);
+    try {
+      const res = await fetch(documentsApi.fileUrl(activeDoc.id), { credentials: 'include' });
+      if (!res.ok) {
+        let msg = 'Document file is unavailable on this server. Please re-upload it.';
+        try {
+          const data = await res.json();
+          if (res.status === 404) {
+            setFileMissing(true);
+            msg = 'Stored PDF file is missing on this server. Please ask the exporter or bank to re-upload it.';
+          } else if (data?.message) {
+            msg = String(data.message);
+          }
+        } catch {
+          if (res.status === 404) setFileMissing(true);
+        }
+        notify(msg, 'error');
+        return;
+      }
+      setFileMissing(false);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    } catch {
+      notify('Unable to load PDF file right now. Please try again.', 'error');
+    } finally {
+      setViewingFile(false);
+    }
+  };
 
   return (
     <Card className={`p-4 flex flex-col justify-between gap-3.5 ${accentClass(checklistStatus, isRejected)}`}>
@@ -157,6 +195,12 @@ export function DocumentSlotCard({
               </div>
             )}
 
+            {fileMissing && (
+              <div className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
+                <strong>File Missing on Server:</strong> This PDF could not be loaded. Re-upload it above to restore preview and verification.
+              </div>
+            )}
+
             {(activeDoc.ledger_tx_id || activeDoc.attest_tx_id) && (
               <div className="flex flex-wrap gap-2 pt-0.5">
                 {activeDoc.ledger_tx_id && <HashChip value={activeDoc.ledger_tx_id} label="Record Tx" />}
@@ -201,16 +245,10 @@ export function DocumentSlotCard({
 
         <div className="flex flex-wrap items-center gap-2 ml-auto">
           {activeDoc && (
-            <a
-              href={documentsApi.fileUrl(activeDoc.id)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <Button size="sm" variant="outline">
-                <Eye className="h-3.5 w-3.5" />
-                View
-              </Button>
-            </a>
+            <Button size="sm" variant="outline" disabled={viewingFile} onClick={() => void handleViewPdf()}>
+              <Eye className="h-3.5 w-3.5" />
+              {viewingFile ? 'Opening...' : 'View'}
+            </Button>
           )}
 
           {canRetryLedger && (

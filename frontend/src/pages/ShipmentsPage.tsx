@@ -21,7 +21,29 @@ import {
 import { formatDate } from '../lib/utils';
 import type { ShipmentStatus } from '../types/api';
 
-const FILTERS: Array<'All' | ShipmentStatus> = ['All', 'Created', 'Dispatched', 'Delivered'];
+const FILTERS: Array<{ value: 'All' | ShipmentStatus; label: string }> = [
+  { value: 'All', label: 'All' },
+  { value: 'Created', label: 'Created' },
+  { value: 'LoadingApproved', label: 'Loading Approved' },
+  { value: 'Dispatched', label: 'Dispatched' },
+  { value: 'Delivered', label: 'Delivered' },
+];
+
+const ORDER_STATUS_LABEL: Record<string, string> = {
+  Pending: 'Pending',
+  InProduction: 'In Production',
+  Shipped: 'Shipped',
+  Delivered: 'Delivered',
+};
+
+function isEtdOverdue(etd: string | null | undefined, status: ShipmentStatus): boolean {
+  if (!etd || status === 'Delivered' || status === 'Dispatched') return false;
+  const d = new Date(etd);
+  if (Number.isNaN(d.getTime())) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return d < today;
+}
 
 export function ShipmentsPage() {
   const { user } = useAuth();
@@ -61,7 +83,7 @@ export function ShipmentsPage() {
 
   const openCreate = () => {
     setShipmentNumber('');
-    setOrderId(eligibleOrders[0]?.id ?? '');
+    setOrderId('');
     setBlNumber('');
     setVessel('');
     setPol('');
@@ -120,16 +142,16 @@ export function ShipmentsPage() {
           <div className="flex flex-wrap gap-2">
             {FILTERS.map((f) => (
               <button
-                key={f}
+                key={f.value}
                 type="button"
-                onClick={() => { setStatusFilter(f); setPage(1); }}
+                onClick={() => { setStatusFilter(f.value); setPage(1); }}
                 className={`rounded-full px-3.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
-                  statusFilter === f
+                  statusFilter === f.value
                     ? 'bg-[#0B2239] text-white'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
-                {f}
+                {f.label}
               </button>
             ))}
           </div>
@@ -163,6 +185,9 @@ export function ShipmentsPage() {
                         {s.shipment_number}
                       </span>
                       <StatusBadge value={s.status} />
+                      {isEtdOverdue(s.etd, s.status) && (
+                        <StatusBadge value="Rejected" label="ETD Overdue" />
+                      )}
                     </div>
                     <div className="mt-1 text-xs text-slate-500">
                       Order <span className="font-mono font-medium text-slate-700">{s.order_number}</span>
@@ -202,6 +227,7 @@ export function ShipmentsPage() {
             pageSize={pagedShipments.pageSize}
             totalCount={pagedShipments.totalCount}
             totalPages={pagedShipments.totalPages}
+            loading={isLoading}
             onPageChange={setPage}
           />
         </Card>
@@ -230,7 +256,7 @@ export function ShipmentsPage() {
               <option value="">Select export order...</option>
               {eligibleOrders.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.order_number} — {o.buyer_name} ({o.status})
+                  {o.order_number} — {o.buyer_name} ({ORDER_STATUS_LABEL[o.status] ?? o.status})
                 </option>
               ))}
             </Select>
@@ -238,7 +264,7 @@ export function ShipmentsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <FieldLabel label="BL Number" />
-              <Input value={blNumber} onChange={(e) => setBlNumber(e.target.value)} placeholder="MSCU-DAC-9001" className="font-mono" />
+              <Input value={blNumber} onChange={(e) => setBlNumber(e.target.value)} placeholder="e.g. BL-2027-0001" className="font-mono" />
             </div>
             <div>
               <FieldLabel label="Estimated Departure (ETD)" />
@@ -247,16 +273,16 @@ export function ShipmentsPage() {
           </div>
           <div>
             <FieldLabel label="Vessel Name" />
-            <Input value={vessel} onChange={(e) => setVessel(e.target.value)} placeholder="e.g. Maersk Horizon" />
+            <Input value={vessel} onChange={(e) => setVessel(e.target.value)} placeholder="Enter vessel name" />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <FieldLabel label="Port of Loading" />
-              <Input value={pol} onChange={(e) => setPol(e.target.value)} placeholder="e.g. Chattogram" />
+              <Input value={pol} onChange={(e) => setPol(e.target.value)} placeholder="Enter origin port" />
             </div>
             <div>
               <FieldLabel label="Port of Discharge" />
-              <Input value={pod} onChange={(e) => setPod(e.target.value)} placeholder="e.g. Rotterdam" />
+              <Input value={pod} onChange={(e) => setPod(e.target.value)} placeholder="Enter destination port" />
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">

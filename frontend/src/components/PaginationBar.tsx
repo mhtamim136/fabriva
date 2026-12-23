@@ -6,14 +6,23 @@ export function PaginationBar({
   totalPages,
   totalCount,
   pageSize,
+  loading = false,
   onPageChange,
 }: {
   page: number;
   totalPages: number;
   totalCount: number;
   pageSize: number;
+  loading?: boolean;
   onPageChange: (nextPage: number) => void;
 }) {
+  if (loading) {
+    return (
+      <div className="border-t border-slate-200 px-4 py-3 text-xs text-slate-400">
+        Loading records...
+      </div>
+    );
+  }
   if (totalCount === 0) return null;
   const start = (page - 1) * pageSize + 1;
   const end = Math.min(page * pageSize, totalCount);
