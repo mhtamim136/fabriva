@@ -3853,7 +3853,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base_url}}/api/shipments/{{created_shipment_id}}/documents"
+            "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}/documents"
           }
         },
         {
