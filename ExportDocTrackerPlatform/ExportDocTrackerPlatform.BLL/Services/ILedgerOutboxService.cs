@@ -1,3 +1,4 @@
+using ExportDocTrackerPlatform.BLL.DTOs;
 using ExportDocTrackerPlatform.DAL.Model;
 
 namespace ExportDocTrackerPlatform.BLL.Services
@@ -10,5 +11,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
         Task EnqueueShipmentStatusAsync(Guid shipmentId, ShipmentStatus status);
         Task MarkCompletedAsync(LedgerOutboxEventType eventType, Guid entityId);
         Task<int> ProcessDueAsync(CancellationToken cancellationToken = default);
+        Task<ServiceResult<List<LedgerOutboxItemDto>>> GetFailedAsync();
+        Task<ServiceResult<LedgerOutboxItemDto>> RetryFailedAsync(Guid id);
+        Task<ServiceResult<int>> RetryAllFailedAsync();
     }
 }

@@ -23,6 +23,30 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             return await _context.LedgerOutbox.FirstOrDefaultAsync(o => o.id == id);
         }
 
+        public async Task<List<LedgerOutbox>> GetFailedAsync(int max = 100)
+        {
+            return await _context.LedgerOutbox
+                .AsNoTracking()
+                .Where(o => o.status == LedgerOutboxStatus.Failed)
+                .OrderBy(o => o.sequence_number)
+                .Take(max)
+                .ToListAsync();
+        }
+
+        public async Task<List<LedgerOutbox>> GetAllFailedTrackedAsync()
+        {
+            return await _context.LedgerOutbox
+                .Where(o => o.status == LedgerOutboxStatus.Failed)
+                .OrderBy(o => o.sequence_number)
+                .ToListAsync();
+        }
+
+        public async Task<int> CountFailedAsync(CancellationToken cancellationToken = default)
+        {
+            return await _context.LedgerOutbox
+                .CountAsync(o => o.status == LedgerOutboxStatus.Failed, cancellationToken);
+        }
+
         public async Task<List<LedgerOutbox>> GetDuePendingAsync(DateTime nowUtc, int batchSize = 10)
         {
             // Head-of-line blocking per aggregate_id: only pick an event if no earlier sequence for that aggregate is still unfinished.

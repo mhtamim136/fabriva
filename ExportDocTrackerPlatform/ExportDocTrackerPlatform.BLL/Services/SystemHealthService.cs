@@ -1,6 +1,7 @@
 using ExportDocTrackerPlatform.BLL.DTOs;
 using ExportDocTrackerPlatform.DAL.Data;
 using ExportDocTrackerPlatform.DAL.External;
+using ExportDocTrackerPlatform.DAL.Repositories;
 
 namespace ExportDocTrackerPlatform.BLL.Services
 {
@@ -9,15 +10,18 @@ namespace ExportDocTrackerPlatform.BLL.Services
         private readonly IDatabaseHealthChecker _dbHealthChecker;
         private readonly IDocumentStorageService _storageService;
         private readonly ILedgerService _ledgerService;
+        private readonly ILedgerOutboxRepository _outboxRepository;
 
         public SystemHealthService(
             IDatabaseHealthChecker dbHealthChecker,
             IDocumentStorageService storageService,
-            ILedgerService ledgerService)
+            ILedgerService ledgerService,
+            ILedgerOutboxRepository outboxRepository)
         {
             _dbHealthChecker = dbHealthChecker;
             _storageService = storageService;
             _ledgerService = ledgerService;
+            _outboxRepository = outboxRepository;
         }
 
         public async Task<ServiceResult<SystemHealthDto>> GetHealthAsync(CancellationToken cancellationToken = default)
@@ -25,11 +29,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
             var dbOk = await _dbHealthChecker.CanConnectAsync(cancellationToken);
             var storageOk = await _storageService.IsHealthyAsync(cancellationToken);
             var ledgerOk = await _ledgerService.CheckHealthAsync(cancellationToken);
+            var failedOutboxCount = dbOk ? await _outboxRepository.CountFailedAsync(cancellationToken) : 0;
 
             var coreHealthy = dbOk && storageOk;
             var overallStatus = !coreHealthy
                 ? "Unhealthy"
-                : (ledgerOk ? "Healthy" : "Degraded");
+                : (ledgerOk && failedOutboxCount == 0 ? "Healthy" : "Degraded");
 
             var dto = new SystemHealthDto
             {
@@ -41,6 +46,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     Status = storageOk ? "Healthy" : "Unhealthy"
                 },
                 Ledger = ledgerOk ? "Healthy" : "Offline",
+                FailedOutboxCount = failedOutboxCount,
                 CheckedAtUtc = DateTime.UtcNow
             };
 

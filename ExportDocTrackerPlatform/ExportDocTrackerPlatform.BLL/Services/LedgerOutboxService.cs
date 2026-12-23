@@ -1,3 +1,4 @@
+using ExportDocTrackerPlatform.BLL.DTOs;
 using ExportDocTrackerPlatform.DAL.External;
 using ExportDocTrackerPlatform.DAL.Model;
 using ExportDocTrackerPlatform.DAL.Repositories;
@@ -138,6 +139,70 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
             return processed;
         }
+
+        public async Task<ServiceResult<List<LedgerOutboxItemDto>>> GetFailedAsync()
+        {
+            var rows = await _outboxRepository.GetFailedAsync();
+            var dtos = rows.Select(MapDto).ToList();
+            return ServiceResult<List<LedgerOutboxItemDto>>.Success(dtos);
+        }
+
+        public async Task<ServiceResult<LedgerOutboxItemDto>> RetryFailedAsync(Guid id)
+        {
+            var item = await _outboxRepository.GetByIdAsync(id);
+            if (item == null)
+            {
+                return ServiceResult<LedgerOutboxItemDto>.Fail(ServiceStatusCodes.NotFound, "Outbox entry not found.");
+            }
+
+            if (item.status != LedgerOutboxStatus.Failed)
+            {
+                return ServiceResult<LedgerOutboxItemDto>.Fail(ServiceStatusCodes.Conflict, $"Only Failed outbox entries can be reset for retry (current status: {item.status}).");
+            }
+
+            item.status = LedgerOutboxStatus.Pending;
+            item.retry_count = 0;
+            item.next_retry_at = DateTime.UtcNow;
+            item.last_error = null;
+            await _outboxRepository.SaveChangesAsync();
+
+            return ServiceResult<LedgerOutboxItemDto>.Success(MapDto(item), ServiceStatusCodes.Ok, "Outbox entry reset to Pending and queued for immediate retry.");
+        }
+
+        public async Task<ServiceResult<int>> RetryAllFailedAsync()
+        {
+            var failed = await _outboxRepository.GetAllFailedTrackedAsync();
+            var now = DateTime.UtcNow;
+            foreach (var item in failed)
+            {
+                item.status = LedgerOutboxStatus.Pending;
+                item.retry_count = 0;
+                item.next_retry_at = now;
+                item.last_error = null;
+            }
+
+            if (failed.Count > 0)
+            {
+                await _outboxRepository.SaveChangesAsync();
+            }
+
+            return ServiceResult<int>.Success(failed.Count, ServiceStatusCodes.Ok, $"Reset {failed.Count} failed outbox entry/entries for retry.");
+        }
+
+        private static LedgerOutboxItemDto MapDto(LedgerOutbox item) => new()
+        {
+            id = item.id,
+            sequence_number = item.sequence_number,
+            aggregate_id = item.aggregate_id,
+            event_type = item.event_type,
+            entity_id = item.entity_id,
+            status = item.status,
+            retry_count = item.retry_count,
+            max_retries = item.max_retries,
+            next_retry_at = item.next_retry_at,
+            created_at = item.created_at,
+            last_error = item.last_error
+        };
 
         private async Task<(bool Succeeded, string? Error)> ProcessSingleAsync(LedgerOutbox item)
         {
