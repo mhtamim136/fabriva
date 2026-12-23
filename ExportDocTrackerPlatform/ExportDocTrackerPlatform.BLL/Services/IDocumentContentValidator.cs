@@ -2,6 +2,14 @@ using ExportDocTrackerPlatform.DAL.Model;
 
 namespace ExportDocTrackerPlatform.BLL.Services
 {
+    public class DocumentMetrics
+    {
+        public int? QuantityPcs { get; set; }
+        public int? Cartons { get; set; }
+        public decimal? NetWeightKg { get; set; }
+        public decimal? GrossWeightKg { get; set; }
+    }
+
     public class DocumentContentCheckResult
     {
         public bool IsValid { get; set; }
@@ -13,5 +21,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
     public interface IDocumentContentValidator
     {
         DocumentContentCheckResult Validate(DocumentType docType, Shipment shipment, string extractedText, decimal otherShipmentsTotal = 0m);
+        DocumentMetrics ExtractMetrics(DocumentType docType, string extractedText);
+        List<string> CompareCrossDocumentMetrics(DocumentType docType, DocumentMetrics current, IEnumerable<Document> siblingDocs);
     }
 }

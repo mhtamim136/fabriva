@@ -15,6 +15,10 @@ WORKDIR /app
 EXPOSE 5000
 ENV ASPNETCORE_URLS=http://+:5000
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libfontconfig1 libfreetype6 liblept5 libtesseract5 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build /app/publish .
 RUN mkdir -p /app/uploads
 

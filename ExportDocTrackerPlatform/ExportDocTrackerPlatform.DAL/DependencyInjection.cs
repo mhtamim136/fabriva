@@ -43,7 +43,7 @@ namespace ExportDocTrackerPlatform.DAL
             services.AddScoped<IExportOrderRepository, ExportOrderRepository>();
             services.AddScoped<IDocumentRepository, DocumentRepository>();
             services.AddScoped<ILedgerOutboxRepository, LedgerOutboxRepository>();
-            services.AddScoped<IPdfTextExtractor, PdfPigTextExtractor>();
+            services.AddScoped<IPdfTextExtractor, PdfOcrFallbackTextExtractor>();
             services.AddScoped<IDatabaseHealthChecker, DatabaseHealthChecker>();
 
             return services;

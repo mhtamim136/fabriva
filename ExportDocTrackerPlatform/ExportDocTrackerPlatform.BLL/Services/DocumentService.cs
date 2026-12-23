@@ -157,6 +157,10 @@ namespace ExportDocTrackerPlatform.BLL.Services
             var extractedText = _pdfTextExtractor.ExtractNormalizedText(file.OpenReadStream);
             var otherShipmentsTotal = await _shipmentRepository.GetTotalAmountForOrderAsync(shipment.export_order_id, excludeShipmentId: shipment.id);
             var contentCheck = _contentValidator.Validate(docType, shipment, extractedText, otherShipmentsTotal);
+            var metrics = _contentValidator.ExtractMetrics(docType, extractedText);
+
+            var existingShipmentDocs = await _documentRepository.GetByShipmentIdOrderedAsync(shipmentId);
+            var crossDocMismatches = _contentValidator.CompareCrossDocumentMetrics(docType, metrics, existingShipmentDocs);
 
             PrecheckStatus precheckStatus;
             bool systemDataMatched;
@@ -164,13 +168,21 @@ namespace ExportDocTrackerPlatform.BLL.Services
             string? contentNote;
             bool requiresManualReview;
 
-            if (!contentCheck.IsValid)
+            var allDiscrepancies = new List<string>();
+            if (!contentCheck.IsValid && !string.IsNullOrWhiteSpace(contentCheck.ErrorMessage))
+            {
+                allDiscrepancies.Add(contentCheck.ErrorMessage);
+            }
+            allDiscrepancies.AddRange(crossDocMismatches);
+
+            if (allDiscrepancies.Count > 0)
             {
                 // Discrepancies do NOT reject upload with 400; log for Bank/Admin review or Buyer waiver.
                 precheckStatus = PrecheckStatus.Failed;
                 systemDataMatched = false;
-                discrepancySummary = contentCheck.ErrorMessage;
-                contentNote = contentCheck.ErrorMessage;
+                var joined = string.Join(" ", allDiscrepancies);
+                discrepancySummary = joined.Length > 495 ? joined[..495] + "..." : joined;
+                contentNote = discrepancySummary;
                 requiresManualReview = true;
             }
             else if (contentCheck.RequiresManualReview)
@@ -220,7 +232,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 discrepancy_summary = discrepancySummary,
                 is_replaced = false,
                 requires_manual_review = requiresManualReview,
-                content_check_note = contentNote
+                content_check_note = contentNote,
+                extracted_quantity_pcs = metrics.QuantityPcs,
+                extracted_cartons = metrics.Cartons,
+                extracted_net_weight_kg = metrics.NetWeightKg,
+                extracted_gross_weight_kg = metrics.GrossWeightKg
             };
 
             var isPreLoadingDoc = ShipmentService.PreLoadingDocTypes.Contains(docType);

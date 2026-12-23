@@ -1,0 +1,93 @@
+name: FABRIVA CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  dotnet-build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore & build solution
+        run: dotnet build ExportDocTrackerPlatform/ExportDocTrackerPlatform.slnx --configuration Release
+      - name: Run xUnit tests
+        run: dotnet test ExportDocTrackerPlatform/ExportDocTrackerPlatform.Tests/ExportDocTrackerPlatform.Tests.csproj --configuration Release --no-build --verbosity normal
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  api-integration-newman:
+    runs-on: ubuntu-latest
+    needs: dotnet-build-test
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "FabrivaCi!StrongPass2026"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'FabrivaCi!StrongPass2026' -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://127.0.0.1:5000
+      ConnectionStrings__DefaultConnection: "Server=127.0.0.1,1433;Database=FabrivaCi;User Id=sa;Password=FabrivaCi!StrongPass2026;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=True;"
+      Database__AutoMigrate: "true"
+      Seed__AllowDemoAccounts: "true"
+      Ledger__Enabled: "false"
+      Https__Enabled: "false"
+      Storage__Provider: "Local"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install Newman
+        run: npm install -g newman
+      - name: Start API in background
+        run: |
+          dotnet run --project ExportDocTrackerPlatform/ExportDocTrackerPlatform/ExportDocTrackerPlatform.csproj --no-launch-profile > /tmp/api.log 2>&1 &
+          echo $! > /tmp/api.pid
+          for i in $(seq 1 45); do
+            if curl -sf http://127.0.0.1:5000/api/health | grep -q '"database":"Healthy"'; then
+              echo "API is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/api.log
+          exit 1
+      - name: Run Newman offline-mode contract suite
+        run: |
+          newman run postman/Export_Tracker_API.postman_collection.json \
+            --working-dir postman \
+            --env-var "baseUrl=http://127.0.0.1:5000" \
+            --env-var "expectLedgerOnline=false"
+      - name: Dump API logs on failure
+        if: failure()
+        run: cat /tmp/api.log || true

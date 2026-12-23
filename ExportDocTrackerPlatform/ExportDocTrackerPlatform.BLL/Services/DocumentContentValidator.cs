@@ -13,6 +13,26 @@ namespace ExportDocTrackerPlatform.BLL.Services
             @"(?:grand\s+total|total\s+amount|invoice\s+total|net\s+total|total\s+value|total\s+fob(?:\s+value)?|total\s+cif(?:\s+value)?|lc\s+amount|amount\s+payable|:32B:)\s*[:\-]?\s*(?:USD|EUR|GBP|BDT|SEK|\$|€|£)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+(?:\.\d{2})?)(?![\d]|,\d{1,3}|\.\d{1,3})",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+        private static readonly Regex CartonsRegex = new(
+            @"(?<![\d.,])(\d{1,3}(?:,\d{3})*|\d+)\s*(?:cartons?|ctns?)\b",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex QuantityPcsRegex = new(
+            @"(?<![\d.,])(\d{1,3}(?:,\d{3})*|\d+)\s*(?:pcs|pieces?|units?)\b",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex NetWeightRegex = new(
+            @"net(?:\s+wt\.?|\s+weight)?\s*[:\-]?\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,3})?|\d+(?:\.\d{1,3})?)\s*(?:kgs?|kilos?)\b",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex GrossWeightRegex = new(
+            @"gross(?:\s+wt\.?|\s+weight)?\s*[:\-]?\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,3})?|\d+(?:\.\d{1,3})?)\s*(?:kgs?|kilos?)\b",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex GenericKgRegex = new(
+            @"(?<![\d.,])(\d{1,3}(?:,\d{3})*(?:\.\d{1,3})?|\d+(?:\.\d{1,3})?)\s*kgs?\b",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
         public DocumentContentCheckResult Validate(DocumentType docType, Shipment shipment, string extractedText, decimal otherShipmentsTotal = 0m)
         {
             var alnumCount = extractedText.Count(char.IsLetterOrDigit);
@@ -169,6 +189,106 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             return false;
+        }
+
+        public DocumentMetrics ExtractMetrics(DocumentType docType, string extractedText)
+        {
+            if (string.IsNullOrWhiteSpace(extractedText)
+                || docType is not (DocumentType.CommercialInvoice or DocumentType.PackingList or DocumentType.BillOfLading))
+            {
+                return new DocumentMetrics();
+            }
+
+            var metrics = new DocumentMetrics
+            {
+                Cartons = TryExtractLastInt(CartonsRegex, extractedText),
+                QuantityPcs = TryExtractLastInt(QuantityPcsRegex, extractedText),
+                NetWeightKg = TryExtractLastDecimal(NetWeightRegex, extractedText),
+                GrossWeightKg = TryExtractLastDecimal(GrossWeightRegex, extractedText)
+            };
+
+            if (!metrics.GrossWeightKg.HasValue && docType == DocumentType.BillOfLading)
+            {
+                metrics.GrossWeightKg = TryExtractLastDecimal(GenericKgRegex, extractedText);
+            }
+
+            return metrics;
+        }
+
+        public List<string> CompareCrossDocumentMetrics(
+            DocumentType docType,
+            DocumentMetrics current,
+            IEnumerable<Document> siblingDocs)
+        {
+            var discrepancies = new List<string>();
+            if (docType is not (DocumentType.CommercialInvoice or DocumentType.PackingList or DocumentType.BillOfLading))
+            {
+                return discrepancies;
+            }
+
+            foreach (var sib in siblingDocs)
+            {
+                if (sib.is_replaced
+                    || sib.document_type == docType
+                    || sib.document_type is not (DocumentType.CommercialInvoice or DocumentType.PackingList or DocumentType.BillOfLading))
+                {
+                    continue;
+                }
+
+                if (current.QuantityPcs.HasValue && sib.extracted_quantity_pcs.HasValue
+                    && current.QuantityPcs.Value != sib.extracted_quantity_pcs.Value)
+                {
+                    discrepancies.Add($"Quantity mismatch: {docType} has {current.QuantityPcs.Value:N0} pcs vs {sib.document_type} {sib.extracted_quantity_pcs.Value:N0} pcs.");
+                }
+
+                if (current.Cartons.HasValue && sib.extracted_cartons.HasValue
+                    && current.Cartons.Value != sib.extracted_cartons.Value)
+                {
+                    discrepancies.Add($"Carton mismatch: {docType} has {current.Cartons.Value:N0} cartons vs {sib.document_type} {sib.extracted_cartons.Value:N0} cartons.");
+                }
+
+                if (current.NetWeightKg.HasValue && sib.extracted_net_weight_kg.HasValue
+                    && Math.Abs(current.NetWeightKg.Value - sib.extracted_net_weight_kg.Value) > 0.01m)
+                {
+                    discrepancies.Add($"Net weight mismatch: {docType} has {current.NetWeightKg.Value:N3} kg vs {sib.document_type} {sib.extracted_net_weight_kg.Value:N3} kg.");
+                }
+
+                if (current.GrossWeightKg.HasValue && sib.extracted_gross_weight_kg.HasValue
+                    && Math.Abs(current.GrossWeightKg.Value - sib.extracted_gross_weight_kg.Value) > 0.01m)
+                {
+                    discrepancies.Add($"Gross weight mismatch: {docType} has {current.GrossWeightKg.Value:N3} kg vs {sib.document_type} {sib.extracted_gross_weight_kg.Value:N3} kg.");
+                }
+            }
+
+            return discrepancies;
+        }
+
+        private static int? TryExtractLastInt(Regex regex, string text)
+        {
+            var matches = regex.Matches(text);
+            if (matches.Count == 0)
+            {
+                return null;
+            }
+
+            var raw = matches[^1].Groups[1].Value.Replace(",", string.Empty);
+            return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+                ? value
+                : null;
+        }
+
+        private static decimal? TryExtractLastDecimal(Regex regex, string text)
+        {
+            var matches = regex.Matches(text);
+            if (matches.Count == 0)
+            {
+                return null;
+            }
+
+            var raw = matches[^1].Groups[1].Value.Replace(",", string.Empty);
+            return decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var value)
+                ? value
+                : null;
         }
 
         private static DocumentContentCheckResult Fail(string message) => new()
