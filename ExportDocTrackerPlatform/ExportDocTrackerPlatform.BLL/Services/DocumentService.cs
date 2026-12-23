@@ -161,12 +161,16 @@ namespace ExportDocTrackerPlatform.BLL.Services
             var otherShipmentsTotal = await _shipmentRepository.GetTotalAmountForOrderAsync(shipment.export_order_id, excludeShipmentId: shipment.id);
             var contentCheck = _contentValidator.Validate(docType, shipment, extractedText, otherShipmentsTotal);
             var metrics = _contentValidator.ExtractMetrics(docType, extractedText);
-            List<string> crossDocMismatches = [];
+            List<CrossDocMismatch> crossDocDetailed = [];
             if (docType is DocumentType.CommercialInvoice or DocumentType.PackingList or DocumentType.BillOfLading)
             {
                 var existingShipmentDocs = await _documentRepository.GetByShipmentIdOrderedAsync(shipmentId);
-                crossDocMismatches = _contentValidator.CompareCrossDocumentMetrics(docType, metrics, existingShipmentDocs);
+                crossDocDetailed = _contentValidator.CompareCrossDocumentMetricsDetailed(docType, metrics, existingShipmentDocs);
             }
+            var crossDocMismatches = crossDocDetailed.Select(m => m.Message).ToList();
+            var siblingDiscrepancies = crossDocDetailed
+                .GroupBy(m => m.SiblingDocumentId)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.Message).Distinct().ToList());
 
             PrecheckStatus precheckStatus;
             bool systemDataMatched;
@@ -264,7 +268,13 @@ namespace ExportDocTrackerPlatform.BLL.Services
             var isPreLoadingDoc = ShipmentService.PreLoadingDocTypes.Contains(docType);
             try
             {
-                await _documentRepository.SaveUploadedDocumentWithReplacementAsync(shipmentId, docType, newDoc, isPreLoadingDoc);
+                await _documentRepository.SaveUploadedDocumentWithReplacementAsync(
+                    shipmentId,
+                    docType,
+                    newDoc,
+                    isPreLoadingDoc,
+                    isAnchoredLc: false,
+                    siblingDiscrepancies: siblingDiscrepancies);
             }
             catch
             {
@@ -983,15 +993,42 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot retry ledger sync for a replaced document.");
             }
 
-            // Register on ledger if needed
-            if (doc.ledger_status != LedgerStatus.Registered)
+            // Register (or anchor for LC) on ledger if needed
+            if (doc.document_type == DocumentType.LC)
+            {
+                if (doc.ledger_status != LedgerStatus.Registered || string.IsNullOrWhiteSpace(doc.attest_tx_id))
+                {
+                    var anchorRes = await _ledgerService.AnchorLCAsync(
+                        doc.id,
+                        doc.shipment_id,
+                        doc.file_hash,
+                        doc.data_hash ?? string.Empty,
+                        doc.attested_by ?? doc.uploaded_by);
+
+                    if (!anchorRes.IsSuccess || string.IsNullOrWhiteSpace(anchorRes.TxId))
+                    {
+                        return ServiceResult<DocumentDto>.Fail(
+                            ServiceStatusCodes.ServiceUnavailable,
+                            $"Ledger gateway unavailable during LC anchor: {anchorRes.Error ?? "unknown error"}");
+                    }
+
+                    doc.ledger_tx_id = anchorRes.TxId;
+                    doc.attest_tx_id = anchorRes.TxId;
+                    doc.ledger_status = LedgerStatus.Registered;
+                    await _documentRepository.SaveChangesAsync();
+                    await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.AnchorLC, doc.id);
+                    await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.RegisterDocument, doc.id);
+                }
+            }
+            else if (doc.ledger_status != LedgerStatus.Registered)
             {
                 var regRes = await _ledgerService.RegisterDocumentAsync(
                     doc.id,
                     doc.shipment_id,
                     doc.document_type,
                     doc.file_hash,
-                    doc.uploaded_by);
+                    doc.uploaded_by,
+                    doc.data_hash);
 
                 if (!regRes.IsSuccess || string.IsNullOrWhiteSpace(regRes.TxId))
                 {
@@ -1006,11 +1043,15 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.RegisterDocument, doc.id);
             }
 
-            // Attest on ledger if SQL is already attested
-            if (doc.attest_status == AttestStatus.Attested && string.IsNullOrWhiteSpace(doc.attest_tx_id))
+            // Attest on ledger if SQL is already attested (non-LC; LC is attested via AnchorLCAsync above)
+            if (doc.document_type != DocumentType.LC
+                && doc.attest_status == AttestStatus.Attested
+                && string.IsNullOrWhiteSpace(doc.attest_tx_id))
             {
                 var issuerRole = doc.AttestedByUser?.role
-                    ?? (doc.document_type == DocumentType.LC ? UserRole.Bank : UserRole.Admin);
+                    ?? (doc.document_type is DocumentType.CommercialInvoice or DocumentType.PackingList
+                        ? UserRole.Bank
+                        : UserRole.Admin);
                 var issuerId = doc.attested_by ?? doc.uploaded_by;
 
                 var attestRes = await _ledgerService.AttestDocumentAsync(doc.id, issuerId, issuerRole);

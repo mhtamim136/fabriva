@@ -129,7 +129,8 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             DocumentType docType,
             Document newDoc,
             bool isPreLoadingDoc,
-            bool isAnchoredLc = false)
+            bool isAnchoredLc = false,
+            Dictionary<Guid, List<string>>? siblingDiscrepancies = null)
         {
             var createdOutbox = new List<LedgerOutbox>();
             var now = DateTime.UtcNow;
@@ -247,6 +248,37 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             };
             await _context.LedgerOutbox.AddAsync(primaryOutbox);
             createdOutbox.Add(primaryOutbox);
+
+            if (siblingDiscrepancies != null && siblingDiscrepancies.Count > 0)
+            {
+                var siblingIds = siblingDiscrepancies.Keys.ToList();
+                var siblings = await _context.Documents
+                    .Where(d => siblingIds.Contains(d.id) && !d.is_replaced)
+                    .ToListAsync();
+
+                foreach (var sib in siblings)
+                {
+                    if (!siblingDiscrepancies.TryGetValue(sib.id, out var messages) || messages.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    sib.precheck_status = PrecheckStatus.Failed;
+                    sib.system_data_matched = false;
+                    sib.requires_manual_review = true;
+
+                    var existing = sib.discrepancy_summary ?? string.Empty;
+                    var toAppend = messages.Where(m => !existing.Contains(m, StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (toAppend.Count > 0)
+                    {
+                        var combined = string.IsNullOrWhiteSpace(existing)
+                            ? string.Join(" ", toAppend)
+                            : $"{existing.TrimEnd()} {string.Join(" ", toAppend)}";
+                        sib.discrepancy_summary = combined.Length > 495 ? combined[..495] + "..." : combined;
+                        sib.content_check_note = sib.discrepancy_summary;
+                    }
+                }
+            }
 
             await _context.SaveChangesAsync();
             await tx.CommitAsync();

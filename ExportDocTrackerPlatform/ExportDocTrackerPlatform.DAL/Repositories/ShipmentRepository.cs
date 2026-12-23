@@ -18,6 +18,75 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             return await BuildShipmentsQuery(buyerIdFilter, exporterUserIdFilter, advisingBankIdFilter).ToListAsync();
         }
 
+        public async Task<DashboardShipmentStats> GetDashboardStatsAsync(UserRole role, Guid? buyerIdFilter = null, Guid? exporterUserIdFilter = null, Guid? advisingBankIdFilter = null)
+        {
+            IQueryable<Shipment> baseQuery = _context.Shipments.AsNoTracking();
+            if (buyerIdFilter.HasValue)
+            {
+                baseQuery = baseQuery.Where(s => s.ExportOrder != null && s.ExportOrder.buyer_id == buyerIdFilter.Value);
+            }
+            if (exporterUserIdFilter.HasValue)
+            {
+                baseQuery = baseQuery.Where(s => s.ExportOrder != null && s.ExportOrder.exporter_user_id == exporterUserIdFilter.Value);
+            }
+            if (advisingBankIdFilter.HasValue)
+            {
+                baseQuery = baseQuery.Where(s => s.ExportOrder != null && s.ExportOrder.advising_bank_id == advisingBankIdFilter.Value);
+            }
+
+            var shipmentIds = baseQuery.Select(s => s.id);
+            var activeCount = await baseQuery.CountAsync();
+            var approvedSlots = await _context.ShipmentDocuments
+                .AsNoTracking()
+                .CountAsync(c => shipmentIds.Contains(c.shipment_id) && c.status == ChecklistStatus.Attested);
+            var uploadedSlots = await _context.ShipmentDocuments
+                .AsNoTracking()
+                .CountAsync(c => shipmentIds.Contains(c.shipment_id) && c.status == ChecklistStatus.Uploaded);
+            var readyToDispatch = await baseQuery.CountAsync(s =>
+                (s.status == ShipmentStatus.Created || s.status == ShipmentStatus.LoadingApproved)
+                && s.ShipmentDocuments.Count(c => c.status == ChecklistStatus.Attested) == 5);
+            var dispatchedToConfirm = await baseQuery.CountAsync(s => s.status == ShipmentStatus.Dispatched);
+
+            IQueryable<Shipment> queueQuery = role switch
+            {
+                UserRole.Bank => baseQuery.Where(s =>
+                    s.status == ShipmentStatus.Created
+                    && s.ShipmentDocuments.Any(c =>
+                        (c.document_type == DocumentType.LC
+                            || c.document_type == DocumentType.CommercialInvoice
+                            || c.document_type == DocumentType.PackingList)
+                        && c.status == ChecklistStatus.Uploaded)),
+                UserRole.Admin => baseQuery.Where(s =>
+                    s.status < ShipmentStatus.Dispatched
+                    && s.ShipmentDocuments.Any(c =>
+                        (c.document_type == DocumentType.BillOfLading
+                            || c.document_type == DocumentType.CertificateOfOrigin)
+                        && c.status == ChecklistStatus.Uploaded)),
+                UserRole.Buyer => baseQuery.Where(s => s.status == ShipmentStatus.Dispatched),
+                _ => baseQuery.Where(s => s.status == ShipmentStatus.Created || s.status == ShipmentStatus.LoadingApproved)
+            };
+
+            var queueTotal = await queueQuery.CountAsync();
+            var queueTop10 = await queueQuery
+                .Include(s => s.ExportOrder)
+                    .ThenInclude(o => o!.AdvisingBank)
+                .Include(s => s.ShipmentDocuments)
+                .OrderBy(s => s.shipment_number)
+                .Take(10)
+                .ToListAsync();
+
+            return new DashboardShipmentStats
+            {
+                ActiveShipmentsCount = activeCount,
+                ApprovedSlots = approvedSlots,
+                UploadedSlots = uploadedSlots,
+                ReadyToDispatchCount = readyToDispatch,
+                DispatchedToConfirmCount = dispatchedToConfirm,
+                ActionQueueTotalCount = queueTotal,
+                ActionQueueTop10 = queueTop10
+            };
+        }
+
         public async Task<(List<Shipment> Items, int TotalCount)> GetPagedShipmentsWithOrderAndChecklistAsync(int page, int pageSize, Guid? buyerIdFilter = null, Guid? exporterUserIdFilter = null, Guid? advisingBankIdFilter = null, string? search = null, ShipmentStatus? status = null)
         {
             var query = BuildShipmentsQuery(buyerIdFilter, exporterUserIdFilter, advisingBankIdFilter, search, status);

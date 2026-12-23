@@ -220,7 +220,17 @@ namespace ExportDocTrackerPlatform.BLL.Services
             DocumentMetrics current,
             IEnumerable<Document> siblingDocs)
         {
-            var discrepancies = new List<string>();
+            return CompareCrossDocumentMetricsDetailed(docType, current, siblingDocs)
+                .Select(m => m.Message)
+                .ToList();
+        }
+
+        public List<CrossDocMismatch> CompareCrossDocumentMetricsDetailed(
+            DocumentType docType,
+            DocumentMetrics current,
+            IEnumerable<Document> siblingDocs)
+        {
+            var discrepancies = new List<CrossDocMismatch>();
             if (docType is not (DocumentType.CommercialInvoice or DocumentType.PackingList or DocumentType.BillOfLading))
             {
                 return discrepancies;
@@ -238,25 +248,37 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 if (current.QuantityPcs.HasValue && sib.extracted_quantity_pcs.HasValue
                     && current.QuantityPcs.Value != sib.extracted_quantity_pcs.Value)
                 {
-                    discrepancies.Add($"Quantity mismatch: {docType} has {current.QuantityPcs.Value:N0} pcs vs {sib.document_type} {sib.extracted_quantity_pcs.Value:N0} pcs.");
+                    discrepancies.Add(new CrossDocMismatch(
+                        sib.id,
+                        sib.document_type,
+                        $"Quantity mismatch: {docType} has {current.QuantityPcs.Value:N0} pcs vs {sib.document_type} {sib.extracted_quantity_pcs.Value:N0} pcs."));
                 }
 
                 if (current.Cartons.HasValue && sib.extracted_cartons.HasValue
                     && current.Cartons.Value != sib.extracted_cartons.Value)
                 {
-                    discrepancies.Add($"Carton mismatch: {docType} has {current.Cartons.Value:N0} cartons vs {sib.document_type} {sib.extracted_cartons.Value:N0} cartons.");
+                    discrepancies.Add(new CrossDocMismatch(
+                        sib.id,
+                        sib.document_type,
+                        $"Carton mismatch: {docType} has {current.Cartons.Value:N0} cartons vs {sib.document_type} {sib.extracted_cartons.Value:N0} cartons."));
                 }
 
                 if (current.NetWeightKg.HasValue && sib.extracted_net_weight_kg.HasValue
                     && Math.Abs(current.NetWeightKg.Value - sib.extracted_net_weight_kg.Value) > 0.01m)
                 {
-                    discrepancies.Add($"Net weight mismatch: {docType} has {current.NetWeightKg.Value:N3} kg vs {sib.document_type} {sib.extracted_net_weight_kg.Value:N3} kg.");
+                    discrepancies.Add(new CrossDocMismatch(
+                        sib.id,
+                        sib.document_type,
+                        $"Net weight mismatch: {docType} has {current.NetWeightKg.Value:N3} kg vs {sib.document_type} {sib.extracted_net_weight_kg.Value:N3} kg."));
                 }
 
                 if (current.GrossWeightKg.HasValue && sib.extracted_gross_weight_kg.HasValue
                     && Math.Abs(current.GrossWeightKg.Value - sib.extracted_gross_weight_kg.Value) > 0.01m)
                 {
-                    discrepancies.Add($"Gross weight mismatch: {docType} has {current.GrossWeightKg.Value:N3} kg vs {sib.document_type} {sib.extracted_gross_weight_kg.Value:N3} kg.");
+                    discrepancies.Add(new CrossDocMismatch(
+                        sib.id,
+                        sib.document_type,
+                        $"Gross weight mismatch: {docType} has {current.GrossWeightKg.Value:N3} kg vs {sib.document_type} {sib.extracted_gross_weight_kg.Value:N3} kg."));
                 }
             }
 

@@ -68,53 +68,33 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 }
             }
 
-            // Compute aggregates across ALL accessible records (no 100-item truncation).
-            var allShipments = await _shipmentRepository.GetShipmentsWithOrderAndChecklistAsync(buyerFilter, exporterFilter, bankFilter);
-            var ordersCount = (currentUser.role == UserRole.Exporter || currentUser.role == UserRole.Buyer || currentUser.role == UserRole.Admin)
+            // Compute aggregates in SQL across ALL accessible records (no in-memory full load, no 100-item truncation).
+            var stats = await _shipmentRepository.GetDashboardStatsAsync(currentUser.role, buyerFilter, exporterFilter, bankFilter);
+            var ordersCount = (currentUser.role is UserRole.Exporter or UserRole.Buyer or UserRole.Admin or UserRole.Bank)
                 ? (await _orderRepository.GetPagedOrdersWithBuyerAsync(1, 1, buyerFilter, exporterFilter, bankFilter)).TotalCount
                 : 0;
-            var buyersCount = (currentUser.role == UserRole.Exporter || currentUser.role == UserRole.Admin)
+            var buyersCount = (currentUser.role is UserRole.Exporter or UserRole.Admin)
                 ? (await _buyerRepository.GetPagedOrderedAsync(1, 1, currentUser.role == UserRole.Exporter ? currentUser.id : null)).TotalCount
                 : 0;
 
-            var totalSlots = allShipments.Count * 5;
-            var approvedSlots = allShipments.Sum(s => s.ShipmentDocuments.Count(c => c.status == ChecklistStatus.Attested));
-            var uploadedSlots = allShipments.Sum(s => s.ShipmentDocuments.Count(c => c.status == ChecklistStatus.Uploaded));
-            var pendingSlots = Math.Max(0, totalSlots - approvedSlots - uploadedSlots);
-            var readinessPct = totalSlots > 0 ? (int)Math.Round(approvedSlots * 100.0 / totalSlots) : 0;
-
-            var readyToDispatch = allShipments.Count(s =>
-                (s.status == ShipmentStatus.Created || s.status == ShipmentStatus.LoadingApproved)
-                && s.ShipmentDocuments.Count(c => c.status == ChecklistStatus.Attested) == 5);
-            var dispatchedToConfirm = allShipments.Count(s => s.status == ShipmentStatus.Dispatched);
-
-            var queue = allShipments.Where(s =>
-            {
-                return currentUser.role switch
-                {
-                    UserRole.Bank => s.status == ShipmentStatus.Created
-                        && s.ShipmentDocuments.Any(c => (c.document_type == DocumentType.LC || c.document_type == DocumentType.CommercialInvoice || c.document_type == DocumentType.PackingList) && c.status == ChecklistStatus.Uploaded),
-                    UserRole.Admin => s.status < ShipmentStatus.Dispatched
-                        && s.ShipmentDocuments.Any(c => (c.document_type == DocumentType.BillOfLading || c.document_type == DocumentType.CertificateOfOrigin) && c.status == ChecklistStatus.Uploaded),
-                    UserRole.Buyer => s.status == ShipmentStatus.Dispatched,
-                    _ => s.status == ShipmentStatus.Created || s.status == ShipmentStatus.LoadingApproved
-                };
-            }).ToList();
+            var totalSlots = stats.ActiveShipmentsCount * 5;
+            var pendingSlots = Math.Max(0, totalSlots - stats.ApprovedSlots - stats.UploadedSlots);
+            var readinessPct = totalSlots > 0 ? (int)Math.Round(stats.ApprovedSlots * 100.0 / totalSlots) : 0;
 
             return ServiceResult<DashboardSummaryDto>.Success(new DashboardSummaryDto
             {
-                activeShipmentsCount = allShipments.Count,
-                readyToDispatchCount = readyToDispatch,
-                dispatchedToConfirmCount = dispatchedToConfirm,
+                activeShipmentsCount = stats.ActiveShipmentsCount,
+                readyToDispatchCount = stats.ReadyToDispatchCount,
+                dispatchedToConfirmCount = stats.DispatchedToConfirmCount,
                 ordersCount = ordersCount,
                 buyersCount = buyersCount,
                 totalDocSlots = totalSlots,
-                approvedSlots = approvedSlots,
-                uploadedSlots = uploadedSlots,
+                approvedSlots = stats.ApprovedSlots,
+                uploadedSlots = stats.UploadedSlots,
                 pendingSlots = pendingSlots,
                 readinessPct = readinessPct,
-                actionQueueTotalCount = queue.Count,
-                actionQueue = _mapper.Map<List<ShipmentDto>>(queue.Take(10).ToList())
+                actionQueueTotalCount = stats.ActionQueueTotalCount,
+                actionQueue = _mapper.Map<List<ShipmentDto>>(stats.ActionQueueTop10)
             });
         }
     }

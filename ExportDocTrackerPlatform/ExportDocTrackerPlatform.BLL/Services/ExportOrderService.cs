@@ -85,28 +85,20 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.Conflict, "An export order with this order number already exists.");
             }
 
-            Bank? advisingBank = null;
-            if (dto.advising_bank_id.HasValue)
+            if (!dto.advising_bank_id.HasValue || dto.advising_bank_id.Value == Guid.Empty)
             {
-                if (dto.advising_bank_id.Value == Guid.Empty)
-                {
-                    return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.BadRequest, "Invalid advising_bank_id.");
-                }
-
-                advisingBank = await _bankRepository.GetByIdAsync(dto.advising_bank_id.Value, asNoTracking: true);
-                if (advisingBank == null)
-                {
-                    return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.NotFound, "Advising bank not found.");
-                }
-
-                if (advisingBank.bank_type != BankType.AdvisingDomestic)
-                {
-                    return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.BadRequest, "Assigned advising bank must have bank_type AdvisingDomestic.");
-                }
+                return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.BadRequest, "Valid advising_bank_id is required.");
             }
-            else
+
+            var advisingBank = await _bankRepository.GetByIdAsync(dto.advising_bank_id.Value, asNoTracking: true);
+            if (advisingBank == null)
             {
-                advisingBank = await _bankRepository.GetByIdAsync(DataSeeder.DomesticBankId, asNoTracking: true);
+                return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.NotFound, "Advising bank not found.");
+            }
+
+            if (advisingBank.bank_type != BankType.AdvisingDomestic)
+            {
+                return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.BadRequest, "Assigned advising bank must have bank_type AdvisingDomestic.");
             }
 
             string? normalizedIssuingBic = null;
@@ -244,6 +236,14 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (!dto.total_amount.HasValue || dto.total_amount.Value <= 0)
             {
                 return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.BadRequest, "Total amount must be greater than 0.");
+            }
+
+            var shippedTotal = await _shipmentRepository.GetTotalAmountForOrderAsync(order.id);
+            if (dto.total_amount.Value < shippedTotal)
+            {
+                return ServiceResult<ExportOrderDto>.Fail(
+                    ServiceStatusCodes.Conflict,
+                    $"Cannot reduce order total_amount ({dto.total_amount.Value:0.00}) below existing shipped/allocated total ({shippedTotal:0.00}).");
             }
 
             if (dto.status.HasValue)

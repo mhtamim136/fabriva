@@ -294,7 +294,9 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     }
 
                     var issuerRole = doc.AttestedByUser?.role
-                        ?? (doc.document_type == DocumentType.LC ? UserRole.Bank : UserRole.Admin);
+                        ?? (doc.document_type is DocumentType.LC or DocumentType.CommercialInvoice or DocumentType.PackingList
+                            ? UserRole.Bank
+                            : UserRole.Admin);
                     var issuerId = doc.attested_by ?? doc.uploaded_by;
 
                     var attestRes = await _ledgerService.AttestDocumentAsync(doc.id, issuerId, issuerRole);

@@ -13,7 +13,8 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             DocumentType docType,
             Document newDoc,
             bool isPreLoadingDoc,
-            bool isAnchoredLc = false);
+            bool isAnchoredLc = false,
+            Dictionary<Guid, List<string>>? siblingDiscrepancies = null);
         Task<List<Document>> GetReviewQueueAsync(UserRole role, Guid? bankId, Guid? buyerId);
         Task<(List<Document> Items, int TotalCount)> GetPagedReviewQueueAsync(UserRole role, Guid? bankId, Guid? buyerId, int page, int pageSize);
         Task AddOutboxAsync(LedgerOutbox item);

@@ -2,9 +2,21 @@ using ExportDocTrackerPlatform.DAL.Model;
 
 namespace ExportDocTrackerPlatform.DAL.Repositories
 {
+    public class DashboardShipmentStats
+    {
+        public int ActiveShipmentsCount { get; set; }
+        public int ApprovedSlots { get; set; }
+        public int UploadedSlots { get; set; }
+        public int ReadyToDispatchCount { get; set; }
+        public int DispatchedToConfirmCount { get; set; }
+        public int ActionQueueTotalCount { get; set; }
+        public List<Shipment> ActionQueueTop10 { get; set; } = new();
+    }
+
     public interface IShipmentRepository
     {
         Task<List<Shipment>> GetShipmentsWithOrderAndChecklistAsync(Guid? buyerIdFilter = null, Guid? exporterUserIdFilter = null, Guid? advisingBankIdFilter = null);
+        Task<DashboardShipmentStats> GetDashboardStatsAsync(UserRole role, Guid? buyerIdFilter = null, Guid? exporterUserIdFilter = null, Guid? advisingBankIdFilter = null);
         Task<(List<Shipment> Items, int TotalCount)> GetPagedShipmentsWithOrderAndChecklistAsync(int page, int pageSize, Guid? buyerIdFilter = null, Guid? exporterUserIdFilter = null, Guid? advisingBankIdFilter = null, string? search = null, ShipmentStatus? status = null);
         Task<Shipment?> GetByIdWithDetailsAsync(
             Guid id,
