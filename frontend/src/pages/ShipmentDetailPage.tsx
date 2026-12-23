@@ -61,8 +61,10 @@ export function ShipmentDetailPage() {
   const [selectedFiles, setSelectedFiles] = useState<Partial<Record<DocumentType, File>>>({});
 
   const [rejectDocId, setRejectDocId] = useState<string | null>(null);
+  const [rejectDocRowVersion, setRejectDocRowVersion] = useState('');
   const [rejectReason, setRejectReason] = useState('');
   const [waiveDocId, setWaiveDocId] = useState<string | null>(null);
+  const [waiveDocRowVersion, setWaiveDocRowVersion] = useState('');
   const [waiveNote, setWaiveNote] = useState('');
   const [lcOpen, setLcOpen] = useState(false);
   const [lcNumber, setLcNumber] = useState('');
@@ -107,6 +109,7 @@ export function ShipmentDetailPage() {
         port_of_loading: pol.trim() || null,
         port_of_discharge: pod.trim() || null,
         etd: etd || null,
+        row_version: shipmentQuery.data?.row_version ?? '',
       }),
     onSuccess: async (res) => {
       notify(res.message, 'success');
@@ -171,12 +174,14 @@ export function ShipmentDetailPage() {
     mutationFn: ({
       docId,
       decision,
+      rowVersion,
       reason,
     }: {
       docId: string;
       decision: Exclude<AttestStatus, 'Pending' | 'Superseded'>;
+      rowVersion: string;
       reason?: string;
-    }) => documentsApi.attest(docId, decision, reason),
+    }) => documentsApi.attest(docId, decision, rowVersion, reason),
     onSuccess: async (res) => {
       notify(res.message, res.document.attest_status === 'Rejected' ? 'info' : 'success');
       setRejectDocId(null);
@@ -189,7 +194,8 @@ export function ShipmentDetailPage() {
   });
 
   const waiveMutation = useMutation({
-    mutationFn: ({ docId, note }: { docId: string; note: string }) => documentsApi.waive(docId, note),
+    mutationFn: ({ docId, note, rowVersion }: { docId: string; note: string; rowVersion: string }) =>
+      documentsApi.waive(docId, note, rowVersion),
     onSuccess: async (res) => {
       notify(res.message, 'success');
       setWaiveDocId(null);
@@ -497,11 +503,17 @@ export function ShipmentDetailPage() {
                 onSelectFile={(f) => setSelectedFiles((prev) => ({ ...prev, [docType]: f }))}
                 onUpload={() => void handleUpload(docType)}
                 onAttest={() =>
-                  activeDoc && attestMutation.mutate({ docId: activeDoc.id, decision: 'Attested' })
+                  activeDoc &&
+                  attestMutation.mutate({
+                    docId: activeDoc.id,
+                    decision: 'Attested',
+                    rowVersion: activeDoc.row_version,
+                  })
                 }
                 onReject={() => {
                   if (activeDoc) {
                     setRejectDocId(activeDoc.id);
+                    setRejectDocRowVersion(activeDoc.row_version);
                     setRejectReason('');
                   }
                 }}
@@ -509,6 +521,7 @@ export function ShipmentDetailPage() {
                 onWaive={() => {
                   if (activeDoc) {
                     setWaiveDocId(activeDoc.id);
+                    setWaiveDocRowVersion(activeDoc.row_version);
                     setWaiveNote('');
                   }
                 }}
@@ -684,7 +697,12 @@ export function ShipmentDetailPage() {
           onSubmit={(e) => {
             e.preventDefault();
             if (rejectDocId && rejectReason.trim()) {
-              attestMutation.mutate({ docId: rejectDocId, decision: 'Rejected', reason: rejectReason.trim() });
+              attestMutation.mutate({
+                docId: rejectDocId,
+                decision: 'Rejected',
+                rowVersion: rejectDocRowVersion,
+                reason: rejectReason.trim(),
+              });
             }
           }}
           className="space-y-3"
@@ -710,7 +728,11 @@ export function ShipmentDetailPage() {
           onSubmit={(e) => {
             e.preventDefault();
             if (waiveDocId && waiveNote.trim().length >= 5) {
-              waiveMutation.mutate({ docId: waiveDocId, note: waiveNote.trim() });
+              waiveMutation.mutate({
+                docId: waiveDocId,
+                note: waiveNote.trim(),
+                rowVersion: waiveDocRowVersion,
+              });
             }
           }}
           className="space-y-3"

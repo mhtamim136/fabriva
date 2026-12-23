@@ -43,6 +43,12 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<byte[]>("row_version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<string>("swift_bic")
                         .IsRequired()
                         .HasMaxLength(11)
@@ -87,6 +93,12 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte[]>("row_version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<Guid?>("user_id")
                         .HasColumnType("uniqueidentifier");
@@ -141,6 +153,18 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<int?>("extracted_cartons")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("extracted_gross_weight_kg")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<decimal?>("extracted_net_weight_kg")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("extracted_quantity_pcs")
+                        .HasColumnType("int");
+
                     b.Property<string>("file_hash")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -179,6 +203,12 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
 
                     b.Property<bool>("requires_manual_review")
                         .HasColumnType("bit");
+
+                    b.Property<byte[]>("row_version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<Guid>("shipment_id")
                         .HasColumnType("uniqueidentifier");
@@ -293,6 +323,12 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
 
                     b.Property<int>("quantity")
                         .HasColumnType("int");
+
+                    b.Property<byte[]>("row_version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<string>("status")
                         .IsRequired()
@@ -437,6 +473,12 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<byte[]>("row_version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<decimal?>("shipment_amount")
                         .HasColumnType("decimal(18,2)");
 
@@ -511,6 +553,12 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<int>("failed_login_attempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("lockout_end_utc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -524,6 +572,17 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("totp_pending_secret_protected")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("totp_secret_protected")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("two_factor_enabled")
+                        .HasColumnType("bit");
 
                     b.HasKey("id");
 

@@ -80,6 +80,19 @@ namespace ExportDocTrackerPlatform.DAL.Model
         [MaxLength(500)]
         public string? content_check_note { get; set; }
 
+        public int? extracted_quantity_pcs { get; set; }
+
+        public int? extracted_cartons { get; set; }
+
+        [Column(TypeName = "decimal(18,3)")]
+        public decimal? extracted_net_weight_kg { get; set; }
+
+        [Column(TypeName = "decimal(18,3)")]
+        public decimal? extracted_gross_weight_kg { get; set; }
+
+        [Timestamp]
+        public byte[] row_version { get; set; } = [];
+
         public ICollection<DocumentVerification> DocumentVerifications { get; set; } = new List<DocumentVerification>();
     }
 }

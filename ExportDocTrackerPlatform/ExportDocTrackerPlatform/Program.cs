@@ -34,6 +34,9 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddBusinessLogic(builder.Configuration.GetConnectionString("DefaultConnection")!);
 
+builder.Services.AddDataProtection();
+builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
+
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ISessionUserContext, HttpSessionUserContext>();
 

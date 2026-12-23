@@ -134,6 +134,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             user.password = _passwordHasher.HashPassword(user, dto.new_password);
+            user.failed_login_attempts = 0;
+            user.lockout_end_utc = null;
             await _userRepository.SaveChangesAsync();
 
             return ServiceResult<bool>.Success(true, ServiceStatusCodes.Ok, "Password updated successfully.");

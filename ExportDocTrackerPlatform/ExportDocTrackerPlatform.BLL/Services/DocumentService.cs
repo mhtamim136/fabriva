@@ -472,6 +472,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
             {
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only waive discrepancies for your own orders.");
             }
+            var rvCheck = RowVersionHelper.Validate(dto.row_version, doc.row_version);
+            if (!rvCheck.IsValid)
+            {
+                return ServiceResult<DocumentDto>.Fail(rvCheck.StatusCode, rvCheck.Message!);
+            }
+            _documentRepository.SetOriginalRowVersion(doc, rvCheck.Bytes!);
             if (doc.is_replaced)
             {
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot waive a replaced document.");
@@ -580,6 +586,13 @@ namespace ExportDocTrackerPlatform.BLL.Services
             {
                 return ServiceResult<DocumentDto>.Fail(ServiceStatusCodes.NotFound, "Document not found.");
             }
+
+            var rvCheck = RowVersionHelper.Validate(dto.row_version, doc.row_version);
+            if (!rvCheck.IsValid)
+            {
+                return ServiceResult<DocumentDto>.Fail(rvCheck.StatusCode, rvCheck.Message!);
+            }
+            _documentRepository.SetOriginalRowVersion(doc, rvCheck.Bytes!);
 
             if (doc.is_replaced)
             {

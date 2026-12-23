@@ -45,6 +45,8 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(Boolean(savedEmail));
   const [showPass, setShowPass] = useState(false);
+  const [needsTotp, setNeedsTotp] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -58,7 +60,7 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const cleanEmail = email.trim();
-      await login(cleanEmail, password);
+      await login(cleanEmail, password, needsTotp ? totpCode : undefined);
       if (rememberMe) {
         localStorage.setItem(SAVED_EMAIL_KEY, cleanEmail);
       } else {
@@ -66,7 +68,17 @@ export function LoginPage() {
       }
       navigate('/dashboard');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to sign in.');
+      if (err instanceof ApiError) {
+        const data = err.data as { requires_two_factor?: boolean } | null;
+        if (data?.requires_two_factor) {
+          setNeedsTotp(true);
+          setError('Enter the 6-digit code from your authenticator app.');
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError('Unable to sign in.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -233,6 +245,25 @@ export function LoginPage() {
                   </button>
                 </div>
               </div>
+
+              {needsTotp && (
+                <div>
+                  <FieldLabel htmlFor="totp_code" label="Authenticator Code (6 digits)" required />
+                  <Input
+                    id="totp_code"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="\d{6}"
+                    maxLength={6}
+                    required
+                    autoFocus
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="123456"
+                    className="font-mono tracking-widest text-center"
+                  />
+                </div>
+              )}
 
               <div className="flex items-center justify-between pt-0.5">
                 <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">

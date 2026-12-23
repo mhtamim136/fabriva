@@ -58,7 +58,9 @@ export function BuyersPage() {
         contact_person: contactPerson.trim() || null,
         user_id: userId.trim() || null,
       };
-      return editing ? buyersApi.update(editing.id, payload) : buyersApi.create(payload);
+      return editing
+        ? buyersApi.update(editing.id, { ...payload, row_version: editing.row_version })
+        : buyersApi.create(payload);
     },
     onSuccess: (res) => {
       notify(res.message, 'success');

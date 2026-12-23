@@ -8,6 +8,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         Task<ExportOrder?> GetByIdWithBuyerAsync(Guid id, bool asNoTracking = true);
         Task<bool> ExistsByOrderNumberAsync(string orderNumber);
         Task AddAsync(ExportOrder order);
+        void SetOriginalRowVersion(ExportOrder order, byte[] rowVersion);
         Task SaveChangesAsync();
     }
 }

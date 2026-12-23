@@ -9,15 +9,24 @@ namespace ExportDocTrackerPlatform.BLL.Services
 {
     public class AuthService : IAuthService
     {
+        public const int MaxFailedLoginAttempts = 5;
+        public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+
         private readonly IUserRepository _userRepository;
         private readonly IMapper _mapper;
         private readonly IPasswordHasher<User> _passwordHasher;
+        private readonly ISecretProtector _secretProtector;
 
-        public AuthService(IUserRepository userRepository, IMapper mapper, IPasswordHasher<User> passwordHasher)
+        public AuthService(
+            IUserRepository userRepository,
+            IMapper mapper,
+            IPasswordHasher<User> passwordHasher,
+            ISecretProtector secretProtector)
         {
             _userRepository = userRepository;
             _mapper = mapper;
             _passwordHasher = passwordHasher;
+            _secretProtector = secretProtector;
         }
 
         public async Task<ServiceResult<UserDto>> RegisterAsync(RegisterDto dto)
@@ -58,30 +67,231 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return ServiceResult<UserDto>.Success(userDto, ServiceStatusCodes.Created, "User registered successfully.");
         }
 
-        public async Task<ServiceResult<UserDto>> LoginAsync(LoginDto dto)
+        public async Task<ServiceResult<LoginResultDto>> LoginAsync(LoginDto dto)
         {
             var normalizedEmail = dto.email.Trim().ToLowerInvariant();
             var user = await _userRepository.GetByEmailAsync(normalizedEmail, includeProfile: true, asNoTracking: false);
 
             if (user == null)
             {
-                return ServiceResult<UserDto>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email or password.");
+                return ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email or password.");
+            }
+
+            var now = DateTime.UtcNow;
+            if (user.lockout_end_utc.HasValue && user.lockout_end_utc.Value > now)
+            {
+                return ServiceResult<LoginResultDto>.Fail(
+                    ServiceStatusCodes.Locked,
+                    "Account is temporarily locked due to repeated failed login attempts. Please try again later.");
             }
 
             var verification = _passwordHasher.VerifyHashedPassword(user, user.password, dto.password);
             if (verification == PasswordVerificationResult.Failed)
             {
-                return ServiceResult<UserDto>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email or password.");
+                var locked = await RecordFailedAttemptAsync(user, now);
+                return locked
+                    ? ServiceResult<LoginResultDto>.Fail(
+                        ServiceStatusCodes.Locked,
+                        "Account is temporarily locked due to repeated failed login attempts. Please try again later.")
+                    : ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email or password.");
+            }
+
+            if (user.two_factor_enabled)
+            {
+                if (string.IsNullOrWhiteSpace(dto.totp_code))
+                {
+                    return new ServiceResult<LoginResultDto>
+                    {
+                        StatusCode = ServiceStatusCodes.Unauthorized,
+                        Message = "Two-factor authentication code is required.",
+                        Data = new LoginResultDto
+                        {
+                            requires_two_factor = true,
+                            message = "Two-factor authentication code is required."
+                        }
+                    };
+                }
+
+                string secret;
+                try
+                {
+                    secret = _secretProtector.Unprotect(user.totp_secret_protected ?? string.Empty);
+                }
+                catch
+                {
+                    return ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Unauthorized, "Unable to verify two-factor authentication secret.");
+                }
+
+                if (!TotpHelper.VerifyCode(secret, dto.totp_code, now))
+                {
+                    var locked = await RecordFailedAttemptAsync(user, now);
+                    return locked
+                        ? ServiceResult<LoginResultDto>.Fail(
+                            ServiceStatusCodes.Locked,
+                            "Account is temporarily locked due to repeated failed login attempts. Please try again later.")
+                        : ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Unauthorized, "Invalid two-factor authentication code.");
+                }
+            }
+
+            var dirty = false;
+            if (user.failed_login_attempts != 0 || user.lockout_end_utc.HasValue)
+            {
+                user.failed_login_attempts = 0;
+                user.lockout_end_utc = null;
+                dirty = true;
             }
 
             if (verification == PasswordVerificationResult.SuccessRehashNeeded)
             {
                 user.password = _passwordHasher.HashPassword(user, dto.password);
+                dirty = true;
+            }
+
+            if (dirty)
+            {
                 await _userRepository.SaveChangesAsync();
             }
 
             var userDto = _mapper.Map<UserDto>(user);
-            return ServiceResult<UserDto>.Success(userDto, ServiceStatusCodes.Ok, "Login successful.");
+            return ServiceResult<LoginResultDto>.Success(
+                new LoginResultDto
+                {
+                    requires_two_factor = false,
+                    message = "Login successful.",
+                    user = userDto
+                },
+                ServiceStatusCodes.Ok,
+                "Login successful.");
+        }
+
+        public async Task<ServiceResult<TwoFactorSetupResponseDto>> SetupTwoFactorAsync(Guid userId)
+        {
+            var user = await _userRepository.GetByIdAsync(userId, includeProfile: false, asNoTracking: false);
+            if (user == null)
+            {
+                return ServiceResult<TwoFactorSetupResponseDto>.Fail(ServiceStatusCodes.NotFound, "User not found.");
+            }
+
+            if (user.two_factor_enabled)
+            {
+                return ServiceResult<TwoFactorSetupResponseDto>.Success(
+                    new TwoFactorSetupResponseDto { already_enabled = true },
+                    ServiceStatusCodes.Ok,
+                    "Two-factor authentication is already enabled.");
+            }
+
+            var secret = TotpHelper.GenerateBase32Secret();
+            user.totp_pending_secret_protected = _secretProtector.Protect(secret);
+            await _userRepository.SaveChangesAsync();
+
+            var uri = TotpHelper.BuildOtpAuthUri("FABRIVA", user.email, secret);
+            return ServiceResult<TwoFactorSetupResponseDto>.Success(
+                new TwoFactorSetupResponseDto
+                {
+                    secret = secret,
+                    otpauth_uri = uri,
+                    already_enabled = false
+                },
+                ServiceStatusCodes.Ok,
+                "Scan or enter this secret in your authenticator app, then confirm with a 6-digit code.");
+        }
+
+        public async Task<ServiceResult<bool>> EnableTwoFactorAsync(Guid userId, TwoFactorCodeDto dto)
+        {
+            var user = await _userRepository.GetByIdAsync(userId, includeProfile: false, asNoTracking: false);
+            if (user == null)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.NotFound, "User not found.");
+            }
+
+            if (user.two_factor_enabled)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.Conflict, "Two-factor authentication is already enabled.");
+            }
+
+            if (string.IsNullOrWhiteSpace(user.totp_pending_secret_protected))
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "Start two-factor setup first via POST /api/auth/2fa/setup.");
+            }
+
+            string pendingSecret;
+            try
+            {
+                pendingSecret = _secretProtector.Unprotect(user.totp_pending_secret_protected);
+            }
+            catch
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "Pending 2FA setup expired. Please run setup again.");
+            }
+
+            if (!TotpHelper.VerifyCode(pendingSecret, dto.code, DateTime.UtcNow))
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "Invalid verification code. Please check your authenticator app clock.");
+            }
+
+            user.totp_secret_protected = user.totp_pending_secret_protected;
+            user.totp_pending_secret_protected = null;
+            user.two_factor_enabled = true;
+            await _userRepository.SaveChangesAsync();
+
+            return ServiceResult<bool>.Success(true, ServiceStatusCodes.Ok, "Two-factor authentication enabled.");
+        }
+
+        public async Task<ServiceResult<bool>> DisableTwoFactorAsync(Guid userId, TwoFactorDisableDto dto)
+        {
+            var user = await _userRepository.GetByIdAsync(userId, includeProfile: false, asNoTracking: false);
+            if (user == null)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.NotFound, "User not found.");
+            }
+
+            if (!user.two_factor_enabled)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "Two-factor authentication is not enabled.");
+            }
+
+            var passwordOk = _passwordHasher.VerifyHashedPassword(user, user.password, dto.password) != PasswordVerificationResult.Failed;
+            if (!passwordOk)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.Unauthorized, "Current password is incorrect.");
+            }
+
+            string secret;
+            try
+            {
+                secret = _secretProtector.Unprotect(user.totp_secret_protected ?? string.Empty);
+            }
+            catch
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "Unable to read existing 2FA secret.");
+            }
+
+            if (!TotpHelper.VerifyCode(secret, dto.code, DateTime.UtcNow))
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.Unauthorized, "Invalid verification code.");
+            }
+
+            user.two_factor_enabled = false;
+            user.totp_secret_protected = null;
+            user.totp_pending_secret_protected = null;
+            await _userRepository.SaveChangesAsync();
+
+            return ServiceResult<bool>.Success(true, ServiceStatusCodes.Ok, "Two-factor authentication disabled.");
+        }
+
+        private async Task<bool> RecordFailedAttemptAsync(User user, DateTime now)
+        {
+            user.failed_login_attempts += 1;
+            var locked = false;
+            if (user.failed_login_attempts >= MaxFailedLoginAttempts)
+            {
+                user.lockout_end_utc = now.Add(LockoutDuration);
+                user.failed_login_attempts = 0;
+                locked = true;
+            }
+
+            await _userRepository.SaveChangesAsync();
+            return locked;
         }
     }
 }

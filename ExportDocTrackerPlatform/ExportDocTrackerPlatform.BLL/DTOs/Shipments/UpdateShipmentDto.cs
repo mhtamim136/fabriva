@@ -24,5 +24,8 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Shipments
 
         [EnumDataType(typeof(ShipmentStatus), ErrorMessage = "Invalid shipment status")]
         public ShipmentStatus? status { get; set; }
+
+        [Required(ErrorMessage = "row_version is required for concurrency protection")]
+        public string row_version { get; set; } = string.Empty;
     }
 }

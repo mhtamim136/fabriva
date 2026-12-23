@@ -26,6 +26,7 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Shipments
         public DateTime? lc_anchored_at { get; set; }
         public string? lc_data_hash { get; set; }
         public ShipmentStatus status { get; set; }
+        public string row_version { get; set; } = string.Empty;
         public List<ShipmentDocumentDto> checklist { get; set; } = new();
     }
 }

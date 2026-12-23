@@ -11,7 +11,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { ApiError } from '../api/client';
-import { usersApi } from '../api/endpoints';
+import { authApi, usersApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { InitialsBadge } from '../components/BrandMark';
 import { useToast } from '../components/ToastProvider';
@@ -60,6 +60,11 @@ export function ProfilePage() {
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
 
+  const [totpSetup, setTotpSetup] = useState<{ secret: string; otpauth_uri: string } | null>(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [disablePassword, setDisablePassword] = useState('');
+  const [disableCode, setDisableCode] = useState('');
+
   const values = draft ?? {
     name: user?.name ?? '',
     first_name: profile?.first_name ?? '',
@@ -103,6 +108,47 @@ export function ProfilePage() {
     },
     onError: (err) => {
       notify(err instanceof ApiError ? err.message : 'Failed to change password.', 'error');
+    },
+  });
+
+  const setup2faMutation = useMutation({
+    mutationFn: () => authApi.setupTwoFactor(),
+    onSuccess: (res) => {
+      if (res.already_enabled) {
+        notify('Two-factor authentication is already enabled.', 'info');
+      } else {
+        setTotpSetup({ secret: res.secret, otpauth_uri: res.otpauth_uri });
+        setTotpCode('');
+      }
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Failed to start 2FA setup.', 'error');
+    },
+  });
+
+  const enable2faMutation = useMutation({
+    mutationFn: () => authApi.enableTwoFactor(totpCode.trim()),
+    onSuccess: async (res) => {
+      notify(res.message, 'success');
+      setTotpSetup(null);
+      setTotpCode('');
+      await refreshMe();
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Invalid verification code.', 'error');
+    },
+  });
+
+  const disable2faMutation = useMutation({
+    mutationFn: () => authApi.disableTwoFactor(disablePassword, disableCode.trim()),
+    onSuccess: async (res) => {
+      notify(res.message, 'success');
+      setDisablePassword('');
+      setDisableCode('');
+      await refreshMe();
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Failed to disable 2FA.', 'error');
     },
   });
 
@@ -343,6 +389,123 @@ export function ProfilePage() {
           </form>
         </Card>
       </div>
+
+      <Card className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-200">
+          <div className="flex items-center gap-2.5">
+            <div className="rounded-lg bg-indigo-50 p-2 text-indigo-700">
+              <ShieldCheck className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Two-Factor Authentication (TOTP)
+              </h3>
+              <p className="text-xs text-slate-500">
+                Optional extra sign-in protection using any authenticator app (Google Authenticator, Authy, etc.).
+              </p>
+            </div>
+          </div>
+          <StatusBadge
+            value={user.two_factor_enabled ? 'Attested' : 'Pending'}
+            label={user.two_factor_enabled ? '2FA Enabled' : '2FA Disabled'}
+          />
+        </div>
+
+        {user.two_factor_enabled ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              disable2faMutation.mutate();
+            }}
+            className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end"
+          >
+            <div>
+              <FieldLabel label="Current Password" required />
+              <Input
+                type="password"
+                required
+                value={disablePassword}
+                onChange={(e) => setDisablePassword(e.target.value)}
+                placeholder="Confirm password"
+              />
+            </div>
+            <div>
+              <FieldLabel label="6-Digit App Code" required />
+              <Input
+                type="text"
+                inputMode="numeric"
+                pattern="\d{6}"
+                maxLength={6}
+                required
+                value={disableCode}
+                onChange={(e) => setDisableCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="123456"
+                className="font-mono tracking-widest"
+              />
+            </div>
+            <Button type="submit" variant="danger" disabled={disable2faMutation.isPending}>
+              {disable2faMutation.isPending ? 'Disabling...' : 'Disable 2FA'}
+            </Button>
+          </form>
+        ) : totpSetup ? (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-2 text-xs">
+              <div className="font-medium text-slate-700">
+                Add this account key to your authenticator app:
+              </div>
+              <div className="font-mono text-sm font-semibold text-slate-900 break-all bg-white border border-slate-200 rounded px-3 py-2">
+                {totpSetup.secret}
+              </div>
+              <div className="text-[11px] text-slate-500 break-all">
+                URI: <span className="font-mono">{totpSetup.otpauth_uri}</span>
+              </div>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                enable2faMutation.mutate();
+              }}
+              className="flex flex-wrap items-end gap-3"
+            >
+              <div className="w-48">
+                <FieldLabel label="6-Digit Verification Code" required />
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="\d{6}"
+                  maxLength={6}
+                  required
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="123456"
+                  className="font-mono tracking-widest text-center"
+                />
+              </div>
+              <Button type="submit" variant="success" disabled={enable2faMutation.isPending}>
+                {enable2faMutation.isPending ? 'Verifying...' : 'Confirm & Enable 2FA'}
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setTotpSetup(null)}>
+                Cancel
+              </Button>
+            </form>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-slate-600">
+              Protect your account from password leaks with time-based 6-digit codes.
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={setup2faMutation.isPending}
+              onClick={() => setup2faMutation.mutate()}
+            >
+              <ShieldCheck className="h-4 w-4" />
+              {setup2faMutation.isPending ? 'Preparing...' : 'Set Up Authenticator App'}
+            </Button>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

@@ -61,6 +61,11 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             await _context.Banks.AddAsync(bank);
         }
 
+        public void SetOriginalRowVersion(Bank bank, byte[] rowVersion)
+        {
+            _context.Entry(bank).Property(b => b.row_version).OriginalValue = rowVersion;
+        }
+
         public async Task SaveChangesAsync()
         {
             await _context.SaveChangesAsync();

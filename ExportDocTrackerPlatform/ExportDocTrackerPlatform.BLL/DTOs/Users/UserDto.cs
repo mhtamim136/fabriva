@@ -8,6 +8,7 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Users
         public string name { get; set; } = string.Empty;
         public string email { get; set; } = string.Empty;
         public UserRole role { get; set; }
+        public bool two_factor_enabled { get; set; }
         public UserProfileDto? UserProfile { get; set; }
     }
 }

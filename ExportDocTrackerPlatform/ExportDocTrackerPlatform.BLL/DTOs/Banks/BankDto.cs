@@ -10,5 +10,6 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Banks
         public string swift_bic { get; set; } = string.Empty;
         public string country { get; set; } = string.Empty;
         public BankType bank_type { get; set; }
+        public string row_version { get; set; } = string.Empty;
     }
 }

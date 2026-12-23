@@ -245,6 +245,11 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             await _context.DocumentVerifications.AddAsync(verification);
         }
 
+        public void SetOriginalRowVersion(Document document, byte[] rowVersion)
+        {
+            _context.Entry(document).Property(d => d.row_version).OriginalValue = rowVersion;
+        }
+
         public async Task SaveChangesAsync()
         {
             await _context.SaveChangesAsync();

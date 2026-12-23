@@ -48,7 +48,16 @@ export interface UserDto {
   name: string;
   email: string;
   role: UserRole;
+  two_factor_enabled?: boolean;
   UserProfile: UserProfileDto | null;
+}
+
+export interface PagedResultDto<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
 }
 
 export interface ShipmentDocumentDto {
@@ -82,6 +91,7 @@ export interface ShipmentDto {
   lc_anchored_at?: string | null;
   lc_data_hash?: string | null;
   status: ShipmentStatus;
+  row_version: string;
   checklist: ShipmentDocumentDto[];
 }
 
@@ -148,6 +158,7 @@ export interface BankDto {
   swift_bic: string;
   country: string;
   bank_type: BankType;
+  row_version: string;
 }
 
 export interface BuyerDto {
@@ -157,6 +168,7 @@ export interface BuyerDto {
   country: string;
   email: string;
   contact_person: string | null;
+  row_version: string;
 }
 
 export interface ExportOrderDto {
@@ -174,6 +186,7 @@ export interface ExportOrderDto {
   total_amount: number;
   order_date: string;
   status: OrderStatus;
+  row_version: string;
 }
 
 export interface DocumentDto {
@@ -202,6 +215,11 @@ export interface DocumentDto {
   waived_at?: string | null;
   waiver_note?: string | null;
   content_check_note?: string | null;
+  extracted_quantity_pcs?: number | null;
+  extracted_cartons?: number | null;
+  extracted_net_weight_kg?: number | null;
+  extracted_gross_weight_kg?: number | null;
+  row_version: string;
 }
 
 export interface VerifyDocumentResultDto {

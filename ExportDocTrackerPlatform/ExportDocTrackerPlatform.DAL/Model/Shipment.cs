@@ -60,6 +60,9 @@ namespace ExportDocTrackerPlatform.DAL.Model
         [MaxLength(64)]
         public string? lc_data_hash { get; set; }
 
+        [Timestamp]
+        public byte[] row_version { get; set; } = [];
+
         public ICollection<Document> Documents { get; set; } = new List<Document>();
         public ICollection<ShipmentDocument> ShipmentDocuments { get; set; } = new List<ShipmentDocument>();
     }

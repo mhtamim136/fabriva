@@ -91,6 +91,13 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.NotFound, "Buyer not found.");
             }
 
+            var rvCheck = RowVersionHelper.Validate(dto.row_version, buyer.row_version);
+            if (!rvCheck.IsValid)
+            {
+                return ServiceResult<BuyerDto>.Fail(rvCheck.StatusCode, rvCheck.Message!);
+            }
+            _buyerRepository.SetOriginalRowVersion(buyer, rvCheck.Bytes!);
+
             var normalizedName = dto.name.Trim();
             var normalizedCountry = dto.country.Trim();
             if (normalizedName.Length < 2)

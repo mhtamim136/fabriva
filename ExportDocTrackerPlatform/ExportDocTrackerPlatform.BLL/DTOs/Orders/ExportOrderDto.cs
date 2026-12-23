@@ -18,5 +18,6 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Orders
         public decimal total_amount { get; set; }
         public DateTime order_date { get; set; }
         public OrderStatus status { get; set; }
+        public string row_version { get; set; } = string.Empty;
     }
 }

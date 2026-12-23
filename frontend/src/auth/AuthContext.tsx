@@ -7,7 +7,7 @@ import type { UserDto } from '../types/api';
 interface AuthContextValue {
   user: UserDto | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<UserDto>;
+  login: (email: string, password: string, totpCode?: string) => Promise<UserDto>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
 }
@@ -38,8 +38,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refreshMe();
   }, [queryClient, refreshMe]);
 
-  const login = async (email: string, password: string) => {
-    const res = await authApi.login({ email, password });
+  const login = async (email: string, password: string, totpCode?: string) => {
+    const res = await authApi.login({
+      email,
+      password,
+      totp_code: totpCode?.trim() || undefined,
+    });
     queryClient.clear();
     setUser(res.user);
     return res.user;

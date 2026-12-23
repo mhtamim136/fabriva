@@ -10,6 +10,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         Task<bool> ExistsBySwiftBicAsync(string swiftBic, Guid? excludeBankId = null);
         Task<bool> ExistsByUserIdAsync(Guid userId, Guid? excludeBankId = null);
         Task AddAsync(Bank bank);
+        void SetOriginalRowVersion(Bank bank, byte[] rowVersion);
         Task SaveChangesAsync();
     }
 }

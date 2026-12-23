@@ -202,6 +202,13 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only update your own export orders.");
             }
 
+            var rvCheck = RowVersionHelper.Validate(dto.row_version, order.row_version);
+            if (!rvCheck.IsValid)
+            {
+                return ServiceResult<ExportOrderDto>.Fail(rvCheck.StatusCode, rvCheck.Message!);
+            }
+            _exportOrderRepository.SetOriginalRowVersion(order, rvCheck.Bytes!);
+
             if (order.status is OrderStatus.Shipped or OrderStatus.Delivered)
             {
                 return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.Conflict, "Cannot update an order that is already Shipped or Delivered.");

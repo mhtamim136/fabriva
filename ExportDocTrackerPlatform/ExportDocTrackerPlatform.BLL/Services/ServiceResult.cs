@@ -9,6 +9,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
         public const int Forbidden = 403;
         public const int NotFound = 404;
         public const int Conflict = 409;
+        public const int Locked = 423;
         public const int ServiceUnavailable = 503;
     }
 

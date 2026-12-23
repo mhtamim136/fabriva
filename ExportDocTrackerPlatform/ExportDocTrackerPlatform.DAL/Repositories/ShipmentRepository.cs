@@ -112,6 +112,11 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             await _context.Shipments.AddAsync(shipment);
         }
 
+        public void SetOriginalRowVersion(Shipment shipment, byte[] rowVersion)
+        {
+            _context.Entry(shipment).Property(s => s.row_version).OriginalValue = rowVersion;
+        }
+
         public async Task SaveChangesAsync()
         {
             await _context.SaveChangesAsync();

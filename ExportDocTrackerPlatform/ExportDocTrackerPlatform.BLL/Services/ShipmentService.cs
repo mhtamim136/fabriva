@@ -196,6 +196,13 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only update your own shipments.");
             }
 
+            var rvCheck = RowVersionHelper.Validate(dto.row_version, shipment.row_version);
+            if (!rvCheck.IsValid)
+            {
+                return ServiceResult<ShipmentDto>.Fail(rvCheck.StatusCode, rvCheck.Message!);
+            }
+            _shipmentRepository.SetOriginalRowVersion(shipment, rvCheck.Bytes!);
+
             if (shipment.status == ShipmentStatus.Dispatched || shipment.status == ShipmentStatus.Delivered)
             {
                 return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot update shipment details after dispatch.");

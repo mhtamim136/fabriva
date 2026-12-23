@@ -11,5 +11,8 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Documents
 
         [MaxLength(500, ErrorMessage = "Reason cannot exceed 500 characters")]
         public string? reason { get; set; }
+
+        [Required(ErrorMessage = "row_version is required for concurrency protection")]
+        public string row_version { get; set; } = string.Empty;
     }
 }

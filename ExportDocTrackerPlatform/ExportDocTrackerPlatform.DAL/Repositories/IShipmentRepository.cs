@@ -16,6 +16,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         Task<bool> HasLockedShipmentForOrderAsync(Guid exportOrderId);
         Task<decimal> GetTotalAmountForOrderAsync(Guid exportOrderId, Guid? excludeShipmentId = null);
         Task AddAsync(Shipment shipment);
+        void SetOriginalRowVersion(Shipment shipment, byte[] rowVersion);
         Task SaveChangesAsync();
     }
 }

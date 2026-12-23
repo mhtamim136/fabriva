@@ -17,6 +17,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         Task<List<Document>> GetReviewQueueAsync(UserRole role, Guid? bankId, Guid? buyerId);
         Task AddOutboxAsync(LedgerOutbox item);
         Task AddVerificationAsync(DocumentVerification verification);
+        void SetOriginalRowVersion(Document document, byte[] rowVersion);
         Task SaveChangesAsync();
     }
 }

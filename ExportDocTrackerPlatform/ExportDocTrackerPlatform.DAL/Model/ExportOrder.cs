@@ -46,6 +46,9 @@ namespace ExportDocTrackerPlatform.DAL.Model
 
         public OrderStatus status { get; set; } = OrderStatus.Pending;
 
+        [Timestamp]
+        public byte[] row_version { get; set; } = [];
+
         public ICollection<Shipment> Shipments { get; set; } = new List<Shipment>();
     }
 }

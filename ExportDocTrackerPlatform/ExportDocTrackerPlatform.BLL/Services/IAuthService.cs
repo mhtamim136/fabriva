@@ -6,6 +6,9 @@ namespace ExportDocTrackerPlatform.BLL.Services
     public interface IAuthService
     {
         Task<ServiceResult<UserDto>> RegisterAsync(RegisterDto dto);
-        Task<ServiceResult<UserDto>> LoginAsync(LoginDto dto);
+        Task<ServiceResult<LoginResultDto>> LoginAsync(LoginDto dto);
+        Task<ServiceResult<TwoFactorSetupResponseDto>> SetupTwoFactorAsync(Guid userId);
+        Task<ServiceResult<bool>> EnableTwoFactorAsync(Guid userId, TwoFactorCodeDto dto);
+        Task<ServiceResult<bool>> DisableTwoFactorAsync(Guid userId, TwoFactorDisableDto dto);
     }
 }

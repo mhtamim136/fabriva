@@ -27,6 +27,9 @@ namespace ExportDocTrackerPlatform.DAL.Model
 
         public BankType bank_type { get; set; } = BankType.AdvisingDomestic;
 
+        [Timestamp]
+        public byte[] row_version { get; set; } = [];
+
         public ICollection<ExportOrder> AdvisedOrders { get; set; } = new List<ExportOrder>();
     }
 }

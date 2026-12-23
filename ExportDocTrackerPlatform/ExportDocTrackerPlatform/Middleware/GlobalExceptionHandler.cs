@@ -18,6 +18,16 @@ namespace ExportDocTrackerPlatform.Middleware
             Exception exception,
             CancellationToken cancellationToken)
         {
+            if (exception is DbUpdateConcurrencyException)
+            {
+                _logger.LogWarning(exception, "Optimistic concurrency conflict on {Method} {Path}", httpContext.Request.Method, httpContext.Request.Path);
+                httpContext.Response.StatusCode = StatusCodes.Status409Conflict;
+                await httpContext.Response.WriteAsJsonAsync(
+                    new { message = "This record was modified by another user. Please refresh and try again." },
+                    cancellationToken);
+                return true;
+            }
+
             if (IsUniqueConstraintViolation(exception))
             {
                 _logger.LogWarning(exception, "Unique constraint conflict on {Method} {Path}", httpContext.Request.Method, httpContext.Request.Path);

@@ -8,5 +8,6 @@
         public string country { get; set; } = string.Empty;
         public string email { get; set; } = string.Empty;
         public string? contact_person { get; set; }
+        public string row_version { get; set; } = string.Empty;
     }
 }

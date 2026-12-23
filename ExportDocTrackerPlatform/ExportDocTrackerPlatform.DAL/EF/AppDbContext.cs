@@ -54,6 +54,8 @@ namespace ExportDocTrackerPlatform.DAL.EF
                 entity.HasIndex(b => b.user_id)
                     .IsUnique()
                     .HasFilter("[user_id] IS NOT NULL");
+
+                entity.Property(b => b.row_version).IsRowVersion();
             });
 
             // User - Bank (1:0..1) & Bank config
@@ -72,6 +74,8 @@ namespace ExportDocTrackerPlatform.DAL.EF
                 entity.HasIndex(b => b.user_id)
                     .IsUnique()
                     .HasFilter("[user_id] IS NOT NULL");
+
+                entity.Property(b => b.row_version).IsRowVersion();
             });
 
             // Buyer - ExportOrder (1:N) & Bank - ExportOrder (1:N)
@@ -96,6 +100,8 @@ namespace ExportDocTrackerPlatform.DAL.EF
                     .WithMany()
                     .HasForeignKey(o => o.exporter_user_id)
                     .OnDelete(DeleteBehavior.Restrict);
+
+                entity.Property(o => o.row_version).IsRowVersion();
             });
 
             // ExportOrder - Shipment (1:N)
@@ -113,6 +119,8 @@ namespace ExportDocTrackerPlatform.DAL.EF
                     .WithMany(o => o.Shipments)
                     .HasForeignKey(s => s.export_order_id)
                     .OnDelete(DeleteBehavior.Restrict);
+
+                entity.Property(s => s.row_version).IsRowVersion();
             });
 
             // Document
@@ -149,6 +157,8 @@ namespace ExportDocTrackerPlatform.DAL.EF
                 entity.HasIndex(d => new { d.shipment_id, d.document_type })
                     .IsUnique()
                     .HasFilter("[is_replaced] = 0");
+
+                entity.Property(d => d.row_version).IsRowVersion();
             });
 
             // ShipmentDocument checklist

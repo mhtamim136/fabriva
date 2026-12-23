@@ -29,5 +29,10 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Documents
         public DateTime? waived_at { get; set; }
         public string? waiver_note { get; set; }
         public string? content_check_note { get; set; }
+        public int? extracted_quantity_pcs { get; set; }
+        public int? extracted_cartons { get; set; }
+        public decimal? extracted_net_weight_kg { get; set; }
+        public decimal? extracted_gross_weight_kg { get; set; }
+        public string row_version { get; set; } = string.Empty;
     }
 }

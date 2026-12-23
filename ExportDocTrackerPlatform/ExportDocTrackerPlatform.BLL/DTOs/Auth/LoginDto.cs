@@ -12,5 +12,8 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Auth
         [Required(ErrorMessage = "Password is required")]
         [MaxLength(100, ErrorMessage = "Password cannot exceed 100 characters")]
         public string password { get; set; } = string.Empty;
+
+        [MaxLength(10, ErrorMessage = "Verification code cannot exceed 10 characters")]
+        public string? totp_code { get; set; }
     }
 }

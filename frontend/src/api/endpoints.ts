@@ -18,10 +18,25 @@ import type {
 } from '../types/api';
 
 export const authApi = {
-  login: (payload: { email: string; password: string }) =>
+  login: (payload: { email: string; password: string; totp_code?: string }) =>
     apiRequest<{ message: string; user: UserDto }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+  setupTwoFactor: () =>
+    apiRequest<{ message: string; secret: string; otpauth_uri: string; already_enabled: boolean }>(
+      '/api/auth/2fa/setup',
+      { method: 'POST' },
+    ),
+  enableTwoFactor: (code: string) =>
+    apiRequest<{ message: string; two_factor_enabled: boolean }>('/api/auth/2fa/enable', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+  disableTwoFactor: (password: string, code: string) =>
+    apiRequest<{ message: string; two_factor_enabled: boolean }>('/api/auth/2fa/disable', {
+      method: 'POST',
+      body: JSON.stringify({ password, code }),
     }),
   me: () => apiRequest<{ user: UserDto }>('/api/auth/me'),
   logout: () =>
@@ -85,6 +100,7 @@ export const shipmentsApi = {
       port_of_discharge: string | null;
       etd: string | null;
       shipment_amount?: number | null;
+      row_version: string;
     },
   ) =>
     apiRequest<{ message: string; shipment: ShipmentDto }>(`/api/shipments/${id}`, {
@@ -124,6 +140,7 @@ export const buyersApi = {
       country: string;
       email: string;
       contact_person: string | null;
+      row_version: string;
     },
   ) =>
     apiRequest<{ message: string; buyer: BuyerDto }>(`/api/buyers/${id}`, {
@@ -163,6 +180,7 @@ export const ordersApi = {
       total_amount: number;
       order_date: string | null;
       status: OrderStatus | null;
+      row_version: string;
     },
   ) =>
     apiRequest<{ message: string; order: ExportOrderDto }>(`/api/export-orders/${id}`, {
@@ -209,15 +227,20 @@ export const documentsApi = {
       { method: 'POST', body: form },
     );
   },
-  attest: (id: string, decision: Exclude<AttestStatus, 'Pending' | 'Superseded'>, reason?: string) =>
+  attest: (
+    id: string,
+    decision: Exclude<AttestStatus, 'Pending' | 'Superseded'>,
+    rowVersion: string,
+    reason?: string,
+  ) =>
     apiRequest<{ message: string; document: DocumentDto }>(`/api/documents/${id}/attest`, {
       method: 'POST',
-      body: JSON.stringify({ decision, reason: reason?.trim() || null }),
+      body: JSON.stringify({ decision, reason: reason?.trim() || null, row_version: rowVersion }),
     }),
-  waive: (id: string, note: string) =>
+  waive: (id: string, note: string, rowVersion: string) =>
     apiRequest<{ message: string; document: DocumentDto }>(`/api/documents/${id}/waive`, {
       method: 'POST',
-      body: JSON.stringify({ note }),
+      body: JSON.stringify({ note, row_version: rowVersion }),
     }),
   verify: (id: string, file: File) => {
     const form = new FormData();

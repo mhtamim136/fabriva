@@ -92,6 +92,13 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<BankDto>.Fail(ServiceStatusCodes.NotFound, "Bank not found.");
             }
 
+            var rvCheck = RowVersionHelper.Validate(dto.row_version, bank.row_version);
+            if (!rvCheck.IsValid)
+            {
+                return ServiceResult<BankDto>.Fail(rvCheck.StatusCode, rvCheck.Message!);
+            }
+            _bankRepository.SetOriginalRowVersion(bank, rvCheck.Bytes!);
+
             var normalizedName = dto.name.Trim();
             if (normalizedName.Length < 2)
             {

@@ -63,6 +63,11 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             await _context.ExportOrders.AddAsync(order);
         }
 
+        public void SetOriginalRowVersion(ExportOrder order, byte[] rowVersion)
+        {
+            _context.Entry(order).Property(o => o.row_version).OriginalValue = rowVersion;
+        }
+
         public async Task SaveChangesAsync()
         {
             await _context.SaveChangesAsync();

@@ -24,6 +24,18 @@ namespace ExportDocTrackerPlatform.DAL.Model
         [Required(ErrorMessage = "Role is required")]
         public UserRole role { get; set; }
 
+        public int failed_login_attempts { get; set; } = 0;
+
+        public DateTime? lockout_end_utc { get; set; }
+
+        public bool two_factor_enabled { get; set; } = false;
+
+        [MaxLength(500)]
+        public string? totp_secret_protected { get; set; }
+
+        [MaxLength(500)]
+        public string? totp_pending_secret_protected { get; set; }
+
         public UserProfile? UserProfile { get; set; }
         public Buyer? Buyer { get; set; }
         public Bank? Bank { get; set; }

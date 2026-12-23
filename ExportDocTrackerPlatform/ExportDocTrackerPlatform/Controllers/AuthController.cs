@@ -49,16 +49,88 @@ namespace ExportDocTrackerPlatform.Controllers
             var result = await _authService.LoginAsync(dto);
             if (!result.IsSuccess)
             {
+                if (result.Data?.requires_two_factor == true)
+                {
+                    return StatusCode(result.StatusCode, new
+                    {
+                        message = result.Message,
+                        requires_two_factor = true
+                    });
+                }
+
                 return StatusCode(result.StatusCode, new { message = result.Message });
             }
 
-            var user = result.Data!;
+            var user = result.Data!.user!;
             HttpContext.Session.Clear();
             HttpContext.Session.SetString("userId", user.id.ToString());
             HttpContext.Session.SetString("email", user.email);
             HttpContext.Session.SetString("role", user.role.ToString());
 
             return Ok(new { message = result.Message, user });
+        }
+
+        [HttpPost("2fa/setup")]
+        [SessionAuthorizer]
+        public async Task<IActionResult> SetupTwoFactor()
+        {
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return Unauthorized(new { message = "Unauthorized" });
+            }
+
+            var result = await _authService.SetupTwoFactorAsync(currentUser.id);
+            if (!result.IsSuccess)
+            {
+                return StatusCode(result.StatusCode, new { message = result.Message });
+            }
+
+            return Ok(new
+            {
+                message = result.Message,
+                secret = result.Data!.secret,
+                otpauth_uri = result.Data.otpauth_uri,
+                already_enabled = result.Data.already_enabled
+            });
+        }
+
+        [HttpPost("2fa/enable")]
+        [SessionAuthorizer]
+        public async Task<IActionResult> EnableTwoFactor([FromBody] TwoFactorCodeDto dto)
+        {
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return Unauthorized(new { message = "Unauthorized" });
+            }
+
+            var result = await _authService.EnableTwoFactorAsync(currentUser.id, dto);
+            if (!result.IsSuccess)
+            {
+                return StatusCode(result.StatusCode, new { message = result.Message });
+            }
+
+            return Ok(new { message = result.Message, two_factor_enabled = true });
+        }
+
+        [HttpPost("2fa/disable")]
+        [SessionAuthorizer]
+        public async Task<IActionResult> DisableTwoFactor([FromBody] TwoFactorDisableDto dto)
+        {
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return Unauthorized(new { message = "Unauthorized" });
+            }
+
+            var result = await _authService.DisableTwoFactorAsync(currentUser.id, dto);
+            if (!result.IsSuccess)
+            {
+                return StatusCode(result.StatusCode, new { message = result.Message });
+            }
+
+            return Ok(new { message = result.Message, two_factor_enabled = false });
         }
 
         [HttpGet("me")]

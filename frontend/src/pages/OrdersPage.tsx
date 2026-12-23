@@ -105,6 +105,7 @@ export function OrdersPage() {
           total_amount: Number(totalAmount),
           order_date: orderDate || null,
           status: editStatus,
+          row_version: editing.row_version,
         });
       }
       return ordersApi.create({

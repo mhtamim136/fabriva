@@ -9,6 +9,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         Task<Guid?> GetBuyerIdByUserIdAsync(Guid userId);
         Task<bool> IsUserLinkedToAnotherBuyerAsync(Guid userId, Guid? excludeBuyerId = null);
         Task AddAsync(Buyer buyer);
+        void SetOriginalRowVersion(Buyer buyer, byte[] rowVersion);
         Task SaveChangesAsync();
     }
 }

@@ -29,6 +29,9 @@ namespace ExportDocTrackerPlatform.DAL.Model
         [MaxLength(100)]
         public string? contact_person { get; set; }
 
+        [Timestamp]
+        public byte[] row_version { get; set; } = [];
+
         public ICollection<ExportOrder> ExportOrders { get; set; } = new List<ExportOrder>();
     }
 }

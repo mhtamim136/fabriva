@@ -23,5 +23,8 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Banks
         [Required(ErrorMessage = "Bank type is required")]
         [EnumDataType(typeof(BankType))]
         public BankType? bank_type { get; set; }
+
+        [Required(ErrorMessage = "row_version is required for concurrency protection")]
+        public string row_version { get; set; } = string.Empty;
     }
 }

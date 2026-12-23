@@ -23,5 +23,8 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Buyers
 
         [MaxLength(100, ErrorMessage = "Contact person cannot exceed 100 characters")]
         public string? contact_person { get; set; }
+
+        [Required(ErrorMessage = "row_version is required for concurrency protection")]
+        public string row_version { get; set; } = string.Empty;
     }
 }
