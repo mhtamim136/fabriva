@@ -73,6 +73,9 @@ namespace ExportDocTrackerPlatform.BLL.Services
             var ordersCount = (currentUser.role is UserRole.Exporter or UserRole.Buyer or UserRole.Admin or UserRole.Bank)
                 ? (await _orderRepository.GetPagedOrdersWithBuyerAsync(1, 1, buyerFilter, exporterFilter, bankFilter)).TotalCount
                 : 0;
+            var ordersInProductionCount = (currentUser.role is UserRole.Exporter or UserRole.Buyer or UserRole.Admin or UserRole.Bank)
+                ? (await _orderRepository.GetPagedOrdersWithBuyerAsync(1, 1, buyerFilter, exporterFilter, bankFilter, null, OrderStatus.InProduction)).TotalCount
+                : 0;
             var buyersCount = (currentUser.role is UserRole.Exporter or UserRole.Admin)
                 ? (await _buyerRepository.GetPagedOrderedAsync(1, 1, currentUser.role == UserRole.Exporter ? currentUser.id : null)).TotalCount
                 : 0;
@@ -84,9 +87,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return ServiceResult<DashboardSummaryDto>.Success(new DashboardSummaryDto
             {
                 activeShipmentsCount = stats.ActiveShipmentsCount,
+                readyToLoadCount = stats.ReadyToLoadCount,
                 readyToDispatchCount = stats.ReadyToDispatchCount,
                 dispatchedToConfirmCount = stats.DispatchedToConfirmCount,
                 ordersCount = ordersCount,
+                ordersInProductionCount = ordersInProductionCount,
                 buyersCount = buyersCount,
                 totalDocSlots = totalSlots,
                 approvedSlots = stats.ApprovedSlots,

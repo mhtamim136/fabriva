@@ -48,11 +48,11 @@ namespace ExportDocTrackerPlatform.Guard
             }
 
             var currentUser = await currentUserService.GetCurrentUserAsync();
-            if (currentUser == null)
+            if (currentUser == null || !currentUser.is_active)
             {
                 session.Clear();
                 context.HttpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                context.Result = new JsonResult(new { message = "Unauthorized" })
+                context.Result = new JsonResult(new { message = currentUser == null ? "Unauthorized" : "Account has been deactivated." })
                 {
                     StatusCode = StatusCodes.Status401Unauthorized
                 };

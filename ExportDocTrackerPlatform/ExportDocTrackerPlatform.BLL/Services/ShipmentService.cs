@@ -13,6 +13,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
         private readonly IShipmentRepository _shipmentRepository;
         private readonly IExportOrderRepository _exportOrderRepository;
         private readonly IDocumentRepository _documentRepository;
+        private readonly IUserRepository _userRepository;
         private readonly IMapper _mapper;
         private readonly ICurrentUserService _currentUserService;
         private readonly IBuyerAccessService _buyerAccessService;
@@ -23,6 +24,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             IShipmentRepository shipmentRepository,
             IExportOrderRepository exportOrderRepository,
             IDocumentRepository documentRepository,
+            IUserRepository userRepository,
             IMapper mapper,
             ICurrentUserService currentUserService,
             IBuyerAccessService buyerAccessService,
@@ -32,6 +34,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             _shipmentRepository = shipmentRepository;
             _exportOrderRepository = exportOrderRepository;
             _documentRepository = documentRepository;
+            _userRepository = userRepository;
             _mapper = mapper;
             _currentUserService = currentUserService;
             _buyerAccessService = buyerAccessService;
@@ -574,11 +577,22 @@ namespace ExportDocTrackerPlatform.BLL.Services
             var fallbackEvents = new List<ShipmentHistoryEventDto>();
             if (shipment.loading_approved_at.HasValue)
             {
+                string? approverName = null;
+                string? approverRole = null;
+                if (shipment.loading_approved_by.HasValue)
+                {
+                    var approver = await _userRepository.GetByIdAsync(shipment.loading_approved_by.Value, asNoTracking: true);
+                    approverName = approver?.name;
+                    approverRole = approver?.role.ToString();
+                }
+
                 fallbackEvents.Add(new ShipmentHistoryEventDto
                 {
                     event_type = "LoadingApproved",
                     timestamp = shipment.loading_approved_at.Value,
-                    details = "Pre-loading 4 documents attested; cargo cleared for vessel loading.",
+                    details = "Pre-loading 3 documents approved; cargo cleared for vessel loading.",
+                    actor_name = approverName,
+                    actor_role = approverRole,
                     tx_id = null
                 });
             }
@@ -586,9 +600,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
             {
                 fallbackEvents.Add(new ShipmentHistoryEventDto
                 {
-                    event_type = doc.is_replaced ? "DocumentUploaded (Replaced)" : "DocumentUploaded",
+                    event_type = doc.is_replaced ? "DocumentReplaced" : "DocumentUploaded",
                     timestamp = doc.uploaded_at,
-                    details = $"{doc.document_type}: {doc.file_name} (sha256: {doc.file_hash})",
+                    details = $"{FormatDocTypeName(doc.document_type)}: {doc.file_name}",
+                    actor_name = doc.UploadedByUser?.name,
+                    actor_role = doc.UploadedByUser?.role.ToString(),
                     tx_id = doc.ledger_tx_id
                 });
 
@@ -596,9 +612,17 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 {
                     fallbackEvents.Add(new ShipmentHistoryEventDto
                     {
-                        event_type = $"Document{doc.attest_status}",
+                        event_type = doc.attest_status switch
+                        {
+                            AttestStatus.Attested => "DocumentApproved",
+                            AttestStatus.Rejected => "DocumentRejected",
+                            AttestStatus.Superseded => "DocumentSuperseded",
+                            _ => $"Document{doc.attest_status}"
+                        },
                         timestamp = doc.attested_at.Value,
-                        details = $"{doc.document_type}: {doc.attest_status}",
+                        details = $"{FormatDocTypeName(doc.document_type)}: {FormatAttestStatusName(doc.attest_status)}",
+                        actor_name = doc.AttestedByUser?.name,
+                        actor_role = doc.AttestedByUser?.role.ToString(),
                         tx_id = doc.attest_tx_id
                     });
                 }
@@ -607,9 +631,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 {
                     fallbackEvents.Add(new ShipmentHistoryEventDto
                     {
-                        event_type = $"DocumentVerified ({ver.status})",
+                        event_type = "DocumentVerified",
                         timestamp = ver.verified_at,
-                        details = $"{doc.document_type} verified with status {ver.status}",
+                        details = $"{FormatDocTypeName(doc.document_type)} verified: {FormatVerificationStatusName(ver.status)}",
+                        actor_name = ver.VerifiedByUser?.name,
+                        actor_role = ver.VerifiedByUser?.role.ToString(),
                         tx_id = null
                     });
                 }
@@ -649,5 +675,32 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 fallback_events = fallbackEvents
             });
         }
+        private static string FormatDocTypeName(DocumentType t) => t switch
+        {
+            DocumentType.LC => "Letter of Credit",
+            DocumentType.CommercialInvoice => "Commercial Invoice",
+            DocumentType.PackingList => "Packing List",
+            DocumentType.BillOfLading => "Bill of Lading",
+            DocumentType.CertificateOfOrigin => "Certificate of Origin",
+            _ => t.ToString()
+        };
+
+        private static string FormatAttestStatusName(AttestStatus s) => s switch
+        {
+            AttestStatus.Attested => "Approved",
+            AttestStatus.Rejected => "Rejected",
+            AttestStatus.Superseded => "Superseded",
+            _ => "Pending"
+        };
+
+        private static string FormatVerificationStatusName(VerificationStatus s) => s switch
+        {
+            VerificationStatus.VerifiedOnLedger => "Verified on Ledger",
+            VerificationStatus.LedgerUnavailable_CacheOnly => "Verified (Local Record)",
+            VerificationStatus.IntegrityMismatch => "Integrity Mismatch",
+            VerificationStatus.NotAttested => "Not Approved",
+            VerificationStatus.Superseded => "Superseded",
+            _ => s.ToString()
+        };
     }
 }

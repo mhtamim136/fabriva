@@ -7,6 +7,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         public int ActiveShipmentsCount { get; set; }
         public int ApprovedSlots { get; set; }
         public int UploadedSlots { get; set; }
+        public int ReadyToLoadCount { get; set; }
         public int ReadyToDispatchCount { get; set; }
         public int DispatchedToConfirmCount { get; set; }
         public int ActionQueueTotalCount { get; set; }

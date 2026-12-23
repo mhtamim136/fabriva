@@ -50,6 +50,17 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return false;
             }
 
+            if (currentUser.role == UserRole.Admin)
+            {
+                return true;
+            }
+
+            if (currentUser.role == UserRole.Exporter)
+            {
+                var buyer = await _buyerRepository.GetByIdAsync(buyerId, asNoTracking: true);
+                return buyer != null && buyer.exporter_user_id == currentUser.id;
+            }
+
             if (currentUser.role != UserRole.Buyer)
             {
                 return true;

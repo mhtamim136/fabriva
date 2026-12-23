@@ -24,6 +24,8 @@ namespace ExportDocTrackerPlatform.DAL.Model
         [Required(ErrorMessage = "Role is required")]
         public UserRole role { get; set; }
 
+        public bool is_active { get; set; } = true;
+
         public int failed_login_attempts { get; set; } = 0;
 
         public DateTime? lockout_end_utc { get; set; }

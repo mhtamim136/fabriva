@@ -561,6 +561,9 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.Property<int>("failed_login_attempts")
                         .HasColumnType("int");
 
+                    b.Property<bool>("is_active")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("lockout_end_utc")
                         .HasColumnType("datetime2");
 

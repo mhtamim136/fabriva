@@ -168,7 +168,7 @@ namespace ExportDocTrackerPlatform.Controllers
         }
 
         [HttpPost("/api/documents/{id}/verify")]
-        [SessionAuthorizer(UserRole.Buyer, UserRole.Bank, UserRole.Exporter)]
+        [SessionAuthorizer(UserRole.Buyer, UserRole.Bank, UserRole.Exporter, UserRole.Admin)]
         [Consumes("multipart/form-data")]
         [RequestSizeLimit(15 * 1024 * 1024)]
         public async Task<IActionResult> Verify(Guid id, [FromForm] VerifyDocumentFormRequest request)

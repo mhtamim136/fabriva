@@ -42,6 +42,13 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             var uploadedSlots = await _context.ShipmentDocuments
                 .AsNoTracking()
                 .CountAsync(c => shipmentIds.Contains(c.shipment_id) && c.status == ChecklistStatus.Uploaded);
+            var readyToLoad = await baseQuery.CountAsync(s =>
+                s.status == ShipmentStatus.Created
+                && s.ShipmentDocuments.Count(c =>
+                    (c.document_type == DocumentType.LC
+                        || c.document_type == DocumentType.CommercialInvoice
+                        || c.document_type == DocumentType.PackingList)
+                    && c.status == ChecklistStatus.Attested) == 3);
             var readyToDispatch = await baseQuery.CountAsync(s =>
                 (s.status == ShipmentStatus.Created || s.status == ShipmentStatus.LoadingApproved)
                 && s.ShipmentDocuments.Count(c => c.status == ChecklistStatus.Attested) == 5);
@@ -80,6 +87,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 ActiveShipmentsCount = activeCount,
                 ApprovedSlots = approvedSlots,
                 UploadedSlots = uploadedSlots,
+                ReadyToLoadCount = readyToLoad,
                 ReadyToDispatchCount = readyToDispatch,
                 DispatchedToConfirmCount = dispatchedToConfirm,
                 ActionQueueTotalCount = queueTotal,
@@ -151,8 +159,14 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             }
             else if (includeAllDocsWithVerifications)
             {
-                query = query.Include(s => s.Documents)
-                    .ThenInclude(d => d.DocumentVerifications);
+                query = query
+                    .Include(s => s.Documents)
+                        .ThenInclude(d => d.UploadedByUser)
+                    .Include(s => s.Documents)
+                        .ThenInclude(d => d.AttestedByUser)
+                    .Include(s => s.Documents)
+                        .ThenInclude(d => d.DocumentVerifications)
+                            .ThenInclude(v => v.VerifiedByUser);
             }
 
             if (asNoTracking)

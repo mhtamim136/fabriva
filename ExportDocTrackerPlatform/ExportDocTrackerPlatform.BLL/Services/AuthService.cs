@@ -60,7 +60,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
             user.UserProfile = new UserProfile
             {
                 id = Guid.NewGuid(),
-                user_id = user.id
+                user_id = user.id,
+                address = string.IsNullOrWhiteSpace(dto.office_address) ? null : dto.office_address.Trim()
             };
 
             await _userRepository.AddAsync(user);
@@ -78,6 +79,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (user == null)
             {
                 return ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email or password.");
+            }
+
+            if (!user.is_active)
+            {
+                return ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Forbidden, "This account has been deactivated. Contact your administrator.");
             }
 
             var now = DateTime.UtcNow;
@@ -311,6 +317,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (user == null)
             {
                 return ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email, password, or recovery code.");
+            }
+
+            if (!user.is_active)
+            {
+                return ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Forbidden, "This account has been deactivated. Contact your administrator.");
             }
 
             var now = DateTime.UtcNow;

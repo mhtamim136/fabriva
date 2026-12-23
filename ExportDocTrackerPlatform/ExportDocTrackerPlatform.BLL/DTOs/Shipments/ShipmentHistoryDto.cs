@@ -7,6 +7,8 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Shipments
         public string event_type { get; set; } = string.Empty;
         public DateTime timestamp { get; set; }
         public string details { get; set; } = string.Empty;
+        public string? actor_name { get; set; }
+        public string? actor_role { get; set; }
         public string? tx_id { get; set; }
     }
 

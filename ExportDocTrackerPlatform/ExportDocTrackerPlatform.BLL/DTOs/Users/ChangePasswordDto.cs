@@ -8,7 +8,7 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Users
         public string current_password { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "New password is required")]
-        [MinLength(6, ErrorMessage = "New password must be at least 6 characters")]
+        [MinLength(8, ErrorMessage = "New password must be at least 8 characters")]
         public string new_password { get; set; } = string.Empty;
     }
 }

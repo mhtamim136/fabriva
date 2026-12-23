@@ -16,7 +16,7 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Auth
         public string email { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Password is required")]
-        [MinLength(6, ErrorMessage = "Password must be at least 6 characters")]
+        [MinLength(8, ErrorMessage = "Password must be at least 8 characters")]
         [MaxLength(100, ErrorMessage = "Password cannot exceed 100 characters")]
         [RegularExpression(@".*\S.*", ErrorMessage = "Password cannot be whitespace only")]
         public string password { get; set; } = string.Empty;
@@ -24,5 +24,8 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Auth
         [Required(ErrorMessage = "Role is required")]
         [EnumDataType(typeof(UserRole), ErrorMessage = "Invalid role. Allowed values: Exporter, Buyer, Bank, Admin")]
         public UserRole? role { get; set; }
+
+        [MaxLength(250, ErrorMessage = "Office address cannot exceed 250 characters")]
+        public string? office_address { get; set; }
     }
 }
