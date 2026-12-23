@@ -51,6 +51,11 @@ namespace ExportDocTrackerPlatform.DAL.EF
                     .HasForeignKey<Buyer>(b => b.user_id)
                     .OnDelete(DeleteBehavior.Restrict);
 
+                entity.HasOne(b => b.ExporterUser)
+                    .WithMany()
+                    .HasForeignKey(b => b.exporter_user_id)
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 entity.HasIndex(b => b.user_id)
                     .IsUnique()
                     .HasFilter("[user_id] IS NOT NULL");

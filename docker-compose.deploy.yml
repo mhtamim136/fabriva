@@ -41,6 +41,7 @@ services:
       ConnectionStrings__DefaultConnection: ${DB_CONNECTION_STRING:?DB_CONNECTION_STRING is required}
       Database__AutoMigrate: ${AUTO_MIGRATE:-true}
       Https__Enabled: ${HTTPS_ENABLED:-false}
+      DataProtection__KeysPath: /app/dp-keys
       ForwardedHeaders__Enabled: "true"
       ForwardedHeaders__ForwardLimit: "1"
       ForwardedHeaders__TrustedNetworks__0: ${TRUSTED_PROXY_NETWORK:-172.16.0.0/12}
@@ -57,6 +58,8 @@ services:
       Storage__S3__ForcePathStyle: "true"
     ports:
       - "5000:5000"
+    volumes:
+      - dp_keys:/app/dp-keys
     depends_on:
       - s3
     extra_hosts:
@@ -75,3 +78,4 @@ services:
 
 volumes:
   s3_data:
+  dp_keys:

@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using AutoMapper;
 using ExportDocTrackerPlatform.BLL.DTOs.Auth;
 using ExportDocTrackerPlatform.BLL.DTOs.Users;
@@ -196,22 +199,22 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 "Scan or enter this secret in your authenticator app, then confirm with a 6-digit code.");
         }
 
-        public async Task<ServiceResult<bool>> EnableTwoFactorAsync(Guid userId, TwoFactorCodeDto dto)
+        public async Task<ServiceResult<TwoFactorEnableResultDto>> EnableTwoFactorAsync(Guid userId, TwoFactorCodeDto dto)
         {
             var user = await _userRepository.GetByIdAsync(userId, includeProfile: false, asNoTracking: false);
             if (user == null)
             {
-                return ServiceResult<bool>.Fail(ServiceStatusCodes.NotFound, "User not found.");
+                return ServiceResult<TwoFactorEnableResultDto>.Fail(ServiceStatusCodes.NotFound, "User not found.");
             }
 
             if (user.two_factor_enabled)
             {
-                return ServiceResult<bool>.Fail(ServiceStatusCodes.Conflict, "Two-factor authentication is already enabled.");
+                return ServiceResult<TwoFactorEnableResultDto>.Fail(ServiceStatusCodes.Conflict, "Two-factor authentication is already enabled.");
             }
 
             if (string.IsNullOrWhiteSpace(user.totp_pending_secret_protected))
             {
-                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "Start two-factor setup first via POST /api/auth/2fa/setup.");
+                return ServiceResult<TwoFactorEnableResultDto>.Fail(ServiceStatusCodes.BadRequest, "Start two-factor setup first via POST /api/auth/2fa/setup.");
             }
 
             string pendingSecret;
@@ -221,20 +224,31 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
             catch
             {
-                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "Pending 2FA setup expired. Please run setup again.");
+                return ServiceResult<TwoFactorEnableResultDto>.Fail(ServiceStatusCodes.BadRequest, "Pending 2FA setup expired. Please run setup again.");
             }
 
             if (!TotpHelper.VerifyCode(pendingSecret, dto.code, DateTime.UtcNow))
             {
-                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "Invalid verification code. Please check your authenticator app clock.");
+                return ServiceResult<TwoFactorEnableResultDto>.Fail(ServiceStatusCodes.BadRequest, "Invalid verification code. Please check your authenticator app clock.");
             }
+
+            var plainCodes = GenerateRecoveryCodes(8);
+            var hashedCodes = plainCodes.Select(HashRecoveryCode).ToList();
 
             user.totp_secret_protected = user.totp_pending_secret_protected;
             user.totp_pending_secret_protected = null;
+            user.two_factor_recovery_codes_hash = JsonSerializer.Serialize(hashedCodes);
             user.two_factor_enabled = true;
             await _userRepository.SaveChangesAsync();
 
-            return ServiceResult<bool>.Success(true, ServiceStatusCodes.Ok, "Two-factor authentication enabled.");
+            return ServiceResult<TwoFactorEnableResultDto>.Success(
+                new TwoFactorEnableResultDto
+                {
+                    two_factor_enabled = true,
+                    recovery_codes = plainCodes
+                },
+                ServiceStatusCodes.Ok,
+                "Two-factor authentication enabled. Save these one-time recovery codes in a safe place.");
         }
 
         public async Task<ServiceResult<bool>> DisableTwoFactorAsync(Guid userId, TwoFactorDisableDto dto)
@@ -274,9 +288,111 @@ namespace ExportDocTrackerPlatform.BLL.Services
             user.two_factor_enabled = false;
             user.totp_secret_protected = null;
             user.totp_pending_secret_protected = null;
+            user.two_factor_recovery_codes_hash = null;
             await _userRepository.SaveChangesAsync();
 
             return ServiceResult<bool>.Success(true, ServiceStatusCodes.Ok, "Two-factor authentication disabled.");
+        }
+
+        public async Task<ServiceResult<bool>> RecoverTwoFactorAsync(TwoFactorRecoverDto dto)
+        {
+            var normalizedEmail = dto.email.Trim().ToLowerInvariant();
+            var user = await _userRepository.GetByEmailAsync(normalizedEmail, includeProfile: false, asNoTracking: false);
+            if (user == null)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email, password, or recovery code.");
+            }
+
+            var now = DateTime.UtcNow;
+            if (user.lockout_end_utc.HasValue && user.lockout_end_utc.Value > now)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.Locked, "Account is temporarily locked. Please try again later.");
+            }
+
+            if (_passwordHasher.VerifyHashedPassword(user, user.password, dto.password) == PasswordVerificationResult.Failed)
+            {
+                await RecordFailedAttemptAsync(user, now);
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email, password, or recovery code.");
+            }
+
+            if (!user.two_factor_enabled || string.IsNullOrWhiteSpace(user.two_factor_recovery_codes_hash))
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "No recovery codes are available for this account.");
+            }
+
+            List<string> storedHashes;
+            try
+            {
+                storedHashes = JsonSerializer.Deserialize<List<string>>(user.two_factor_recovery_codes_hash) ?? [];
+            }
+            catch
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "Stored recovery codes are unreadable. Contact an Admin to reset 2FA.");
+            }
+
+            var candidateHash = HashRecoveryCode(dto.recovery_code);
+            var matchIndex = storedHashes.FindIndex(h =>
+                CryptographicOperations.FixedTimeEquals(
+                    Encoding.ASCII.GetBytes(h),
+                    Encoding.ASCII.GetBytes(candidateHash)));
+
+            if (matchIndex < 0)
+            {
+                await RecordFailedAttemptAsync(user, now);
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email, password, or recovery code.");
+            }
+
+            user.two_factor_enabled = false;
+            user.totp_secret_protected = null;
+            user.totp_pending_secret_protected = null;
+            user.two_factor_recovery_codes_hash = null;
+            user.failed_login_attempts = 0;
+            user.lockout_end_utc = null;
+            await _userRepository.SaveChangesAsync();
+
+            return ServiceResult<bool>.Success(true, ServiceStatusCodes.Ok, "2FA recovered and disabled using a one-time recovery code. Please sign in and re-enable 2FA.");
+        }
+
+        public async Task<ServiceResult<bool>> AdminResetTwoFactorAsync(Guid targetUserId)
+        {
+            var user = await _userRepository.GetByIdAsync(targetUserId, includeProfile: false, asNoTracking: false);
+            if (user == null)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.NotFound, "User not found.");
+            }
+
+            user.two_factor_enabled = false;
+            user.totp_secret_protected = null;
+            user.totp_pending_secret_protected = null;
+            user.two_factor_recovery_codes_hash = null;
+            user.failed_login_attempts = 0;
+            user.lockout_end_utc = null;
+            await _userRepository.SaveChangesAsync();
+
+            return ServiceResult<bool>.Success(true, ServiceStatusCodes.Ok, "Two-factor authentication and lockout cleared by Admin.");
+        }
+
+        public static List<string> GenerateRecoveryCodes(int count = 8)
+        {
+            const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+            var codes = new List<string>(count);
+            for (var i = 0; i < count; i++)
+            {
+                var bytes = RandomNumberGenerator.GetBytes(10);
+                var chars = new char[10];
+                for (var j = 0; j < 10; j++)
+                {
+                    chars[j] = alphabet[bytes[j] % alphabet.Length];
+                }
+                codes.Add($"{new string(chars, 0, 5)}-{new string(chars, 5, 5)}");
+            }
+            return codes;
+        }
+
+        public static string HashRecoveryCode(string code)
+        {
+            var normalized = code.Trim().ToUpperInvariant().Replace("-", string.Empty).Replace(" ", string.Empty);
+            return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
         }
 
         private async Task<bool> RecordFailedAttemptAsync(User user, DateTime now)

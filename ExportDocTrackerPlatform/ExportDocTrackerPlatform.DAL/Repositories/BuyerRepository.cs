@@ -21,11 +21,26 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 .ToListAsync();
         }
 
-        public async Task<(List<Buyer> Items, int TotalCount)> GetPagedOrderedAsync(int page, int pageSize)
+        public async Task<(List<Buyer> Items, int TotalCount)> GetPagedOrderedAsync(int page, int pageSize, Guid? exporterUserIdFilter = null, string? search = null)
         {
-            var query = _context.Buyers
-                .AsNoTracking()
-                .OrderBy(b => b.name);
+            IQueryable<Buyer> query = _context.Buyers.AsNoTracking();
+
+            if (exporterUserIdFilter.HasValue)
+            {
+                query = query.Where(b => b.exporter_user_id == exporterUserIdFilter.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim().ToLower();
+                query = query.Where(b =>
+                    b.name.ToLower().Contains(term)
+                    || b.country.ToLower().Contains(term)
+                    || b.email.ToLower().Contains(term)
+                    || (b.contact_person != null && b.contact_person.ToLower().Contains(term)));
+            }
+
+            query = query.OrderBy(b => b.name);
 
             var totalCount = await query.CountAsync();
             var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();

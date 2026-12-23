@@ -56,6 +56,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
             var buyer = _mapper.Map<Buyer>(dto);
             buyer.id = Guid.NewGuid();
+            buyer.exporter_user_id = currentUser.id;
             buyer.name = normalizedName;
             buyer.country = normalizedCountry;
             buyer.email = dto.email.Trim().ToLowerInvariant();
@@ -67,20 +68,38 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return ServiceResult<BuyerDto>.Success(_mapper.Map<BuyerDto>(buyer), ServiceStatusCodes.Created, "Buyer created successfully.");
         }
 
-        public async Task<ServiceResult<PagedResultDto<BuyerDto>>> GetAllAsync(int page = 1, int pageSize = 20)
+        public async Task<ServiceResult<PagedResultDto<BuyerDto>>> GetAllAsync(int page = 1, int pageSize = 20, string? search = null)
         {
             var (p, ps) = PaginationHelper.Normalize(page, pageSize);
-            var (buyers, totalCount) = await _buyerRepository.GetPagedOrderedAsync(p, ps);
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return ServiceResult<PagedResultDto<BuyerDto>>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+            }
+
+            Guid? exporterFilter = currentUser.role == UserRole.Exporter ? currentUser.id : null;
+            var (buyers, totalCount) = await _buyerRepository.GetPagedOrderedAsync(p, ps, exporterFilter, search);
             var dtos = _mapper.Map<List<BuyerDto>>(buyers);
             return ServiceResult<PagedResultDto<BuyerDto>>.Success(PaginationHelper.Create(dtos, p, ps, totalCount));
         }
 
         public async Task<ServiceResult<BuyerDto>> GetByIdAsync(Guid id)
         {
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+            }
+
             var buyer = await _buyerRepository.GetByIdAsync(id, asNoTracking: true);
             if (buyer == null)
             {
                 return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.NotFound, "Buyer not found.");
+            }
+
+            if (currentUser.role == UserRole.Exporter && buyer.exporter_user_id != currentUser.id)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only view buyers created by your account.");
             }
 
             return ServiceResult<BuyerDto>.Success(_mapper.Map<BuyerDto>(buyer));
@@ -92,6 +111,16 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (buyer == null)
             {
                 return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.NotFound, "Buyer not found.");
+            }
+
+            var currentUser = await _currentUserService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+            }
+            if (currentUser.role == UserRole.Exporter && buyer.exporter_user_id != currentUser.id)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only update buyers created by your account.");
             }
 
             var rvCheck = RowVersionHelper.Validate(dto.row_version, buyer.row_version);
@@ -112,11 +141,6 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.BadRequest, "Country must be at least 2 non-whitespace characters.");
             }
 
-            var currentUser = await _currentUserService.GetCurrentUserAsync();
-            if (currentUser == null)
-            {
-                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
-            }
             if (dto.user_id != buyer.user_id && currentUser.role != UserRole.Admin)
             {
                 return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only Admin can change or remove a buyer's linked login user.");

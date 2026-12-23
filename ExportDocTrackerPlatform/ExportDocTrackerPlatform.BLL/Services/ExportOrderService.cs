@@ -75,6 +75,10 @@ namespace ExportDocTrackerPlatform.BLL.Services
             {
                 return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.NotFound, "Buyer not found.");
             }
+            if (currentUser.role == UserRole.Exporter && buyer.exporter_user_id != currentUser.id)
+            {
+                return ServiceResult<ExportOrderDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: you can only create orders for your own buyers.");
+            }
 
             if (await _exportOrderRepository.ExistsByOrderNumberAsync(normalizedOrderNumber))
             {

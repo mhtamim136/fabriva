@@ -26,6 +26,26 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Auth
         public string code { get; set; } = string.Empty;
     }
 
+    public class TwoFactorRecoverDto
+    {
+        [Required(ErrorMessage = "Email is required")]
+        [EmailAddress]
+        public string email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Password is required")]
+        public string password { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Recovery code is required")]
+        [MinLength(6)]
+        public string recovery_code { get; set; } = string.Empty;
+    }
+
+    public class TwoFactorEnableResultDto
+    {
+        public bool two_factor_enabled { get; set; }
+        public List<string> recovery_codes { get; set; } = new();
+    }
+
     public class LoginResultDto
     {
         public bool requires_two_factor { get; set; }

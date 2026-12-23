@@ -13,6 +13,10 @@ namespace ExportDocTrackerPlatform.DAL.Model
 
         public User? User { get; set; }
 
+        public Guid? exporter_user_id { get; set; }
+
+        public User? ExporterUser { get; set; }
+
         [Required(ErrorMessage = "Buyer name is required")]
         [MaxLength(150)]
         public string name { get; set; } = string.Empty;

@@ -36,6 +36,9 @@ namespace ExportDocTrackerPlatform.DAL.Model
         [MaxLength(500)]
         public string? totp_pending_secret_protected { get; set; }
 
+        [MaxLength(2000)]
+        public string? two_factor_recovery_codes_hash { get; set; }
+
         public UserProfile? UserProfile { get; set; }
         public Buyer? Buyer { get; set; }
         public Bank? Bank { get; set; }

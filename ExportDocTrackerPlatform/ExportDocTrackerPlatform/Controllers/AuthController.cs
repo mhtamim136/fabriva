@@ -111,7 +111,38 @@ namespace ExportDocTrackerPlatform.Controllers
                 return StatusCode(result.StatusCode, new { message = result.Message });
             }
 
-            return Ok(new { message = result.Message, two_factor_enabled = true });
+            return Ok(new
+            {
+                message = result.Message,
+                two_factor_enabled = result.Data!.two_factor_enabled,
+                recovery_codes = result.Data.recovery_codes
+            });
+        }
+
+        [HttpPost("2fa/recover")]
+        [EnableRateLimiting("login")]
+        public async Task<IActionResult> RecoverTwoFactor([FromBody] TwoFactorRecoverDto dto)
+        {
+            var result = await _authService.RecoverTwoFactorAsync(dto);
+            if (!result.IsSuccess)
+            {
+                return StatusCode(result.StatusCode, new { message = result.Message });
+            }
+
+            return Ok(new { message = result.Message, two_factor_enabled = false });
+        }
+
+        [HttpPost("/api/admin/users/{id}/reset-2fa")]
+        [SessionAuthorizer(UserRole.Admin)]
+        public async Task<IActionResult> AdminResetTwoFactor(Guid id)
+        {
+            var result = await _authService.AdminResetTwoFactorAsync(id);
+            if (!result.IsSuccess)
+            {
+                return StatusCode(result.StatusCode, new { message = result.Message });
+            }
+
+            return Ok(new { message = result.Message });
         }
 
         [HttpPost("2fa/disable")]

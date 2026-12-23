@@ -150,12 +150,18 @@ namespace ExportDocTrackerPlatform.DAL.Data
                 {
                     id = NordicBuyerId,
                     user_id = BuyerUserId,
+                    exporter_user_id = ExporterUserId,
                     name = "Nordic Apparel AB",
                     country = "Sweden",
                     email = "orders@nordicapparel.se",
                     contact_person = "Erik Lindqvist"
                 };
                 context.Buyers.Add(buyer);
+                await context.SaveChangesAsync();
+            }
+            else if (!buyer.exporter_user_id.HasValue)
+            {
+                buyer.exporter_user_id = ExporterUserId;
                 await context.SaveChangesAsync();
             }
 

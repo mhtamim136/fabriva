@@ -2,6 +2,7 @@ using ExportDocTrackerPlatform.BLL;
 using ExportDocTrackerPlatform.BLL.Services;
 using ExportDocTrackerPlatform.Middleware;
 using ExportDocTrackerPlatform.Services;
+using Microsoft.AspNetCore.DataProtection;
 using System.Net;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -34,7 +35,12 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddBusinessLogic(builder.Configuration.GetConnectionString("DefaultConnection")!);
 
-builder.Services.AddDataProtection();
+var dpKeysPath = builder.Configuration.GetValue<string>("DataProtection:KeysPath")
+    ?? Path.Combine(builder.Environment.ContentRootPath, "dp-keys");
+Directory.CreateDirectory(dpKeysPath);
+builder.Services.AddDataProtection()
+    .SetApplicationName("FABRIVA")
+    .PersistKeysToFileSystem(new DirectoryInfo(dpKeysPath));
 builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
 
 builder.Services.AddHttpContextAccessor();

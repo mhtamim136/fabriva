@@ -13,7 +13,10 @@ obj/
 
 # Local secrets & machine-specific overrides
 appsettings.Development.json
-.env.deploy
+.env
+.env.*
+!.env.deploy.example
+dp-keys/
 
 # Runtime uploaded documents
 uploads/

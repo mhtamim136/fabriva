@@ -89,6 +89,9 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<Guid?>("exporter_user_id")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("name")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -104,6 +107,8 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("id");
+
+                    b.HasIndex("exporter_user_id");
 
                     b.HasIndex("user_id")
                         .IsUnique()
@@ -584,6 +589,10 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                     b.Property<bool>("two_factor_enabled")
                         .HasColumnType("bit");
 
+                    b.Property<string>("two_factor_recovery_codes_hash")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.HasKey("id");
 
                     b.HasIndex("email")
@@ -633,10 +642,17 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
 
             modelBuilder.Entity("ExportDocTrackerPlatform.DAL.Model.Buyer", b =>
                 {
+                    b.HasOne("ExportDocTrackerPlatform.DAL.Model.User", "ExporterUser")
+                        .WithMany()
+                        .HasForeignKey("exporter_user_id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ExportDocTrackerPlatform.DAL.Model.User", "User")
                         .WithOne("Buyer")
                         .HasForeignKey("ExportDocTrackerPlatform.DAL.Model.Buyer", "user_id")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ExporterUser");
 
                     b.Navigation("User");
                 });

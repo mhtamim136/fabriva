@@ -4,6 +4,7 @@
     {
         public Guid id { get; set; }
         public Guid? user_id { get; set; }
+        public Guid? exporter_user_id { get; set; }
         public string name { get; set; } = string.Empty;
         public string country { get; set; } = string.Empty;
         public string email { get; set; } = string.Empty;
