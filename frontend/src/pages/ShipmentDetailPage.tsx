@@ -525,7 +525,7 @@ export function ShipmentDetailPage() {
                 canUpload={isEditable && user?.role === 'Exporter' && docType !== 'LC'}
                 canAnchorLc={Boolean(isEditable && user?.role === 'Bank' && docType === 'LC')}
                 canWaive={Boolean(isEditable && user?.role === 'Buyer' && activeDoc)}
-                canAttest={Boolean(isEditable && activeDoc && docType !== 'LC' && canAttestDocType(user?.role, docType))}
+                canAttest={Boolean(isEditable && activeDoc && canAttestDocType(user?.role, docType))}
                 canVerify={canVerify}
                 canRetryLedger={canRetryLedger}
                 selectedFile={selectedFiles[docType]}

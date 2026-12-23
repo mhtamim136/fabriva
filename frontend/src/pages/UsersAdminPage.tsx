@@ -223,22 +223,20 @@ export function UsersAdminPage() {
             <thead className="bg-slate-50 text-[11px] font-medium text-slate-500 border-b border-slate-200">
               <tr>
                 <th className="px-3 py-2.5">Member</th>
-                <th className="px-3 py-2.5">Email</th>
-                <th className="px-3 py-2.5 text-center whitespace-nowrap">Role</th>
-                <th className="px-3 py-2.5 text-center whitespace-nowrap">Status</th>
+                <th className="px-3 py-2.5 text-center whitespace-nowrap">Role &amp; Status</th>
                 <th className="px-3 py-2.5">Office</th>
-                <th className="px-3 py-2.5 whitespace-nowrap">ID</th>
+                <th className="px-3 py-2.5 whitespace-nowrap">Account ID</th>
                 <th className="px-3 py-2.5 text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="px-3 py-6 text-slate-500">Loading directory...</td>
+                  <td colSpan={5} className="px-3 py-6 text-slate-500">Loading directory...</td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-3 py-6 text-slate-500">No matching accounts found.</td>
+                  <td colSpan={5} className="px-3 py-6 text-slate-500">No matching accounts found.</td>
                 </tr>
               ) : (
                 users.map((u) => {
@@ -247,19 +245,21 @@ export function UsersAdminPage() {
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/70">
                       <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           <InitialsBadge name={u.name} />
-                          <span className="font-medium text-slate-900 truncate max-w-[140px]" title={u.name}>{u.name}</span>
+                          <div className="min-w-0">
+                            <div className="font-medium text-slate-900 truncate max-w-[180px]" title={u.name}>{u.name}</div>
+                            <div className="text-[11px] text-slate-500 truncate max-w-[180px]" title={u.email}>{u.email}</div>
+                          </div>
                         </div>
                       </td>
-                      <td className="px-3 py-2.5 text-slate-600 max-w-[180px] truncate" title={u.email}>{u.email}</td>
                       <td className="px-3 py-2.5 text-center whitespace-nowrap">
-                        <StatusBadge value={u.role} />
+                        <div className="inline-flex items-center gap-1.5">
+                          <StatusBadge value={u.role} />
+                          <StatusBadge value={active ? 'Active' : 'Rejected'} label={active ? 'Active' : 'Deactivated'} />
+                        </div>
                       </td>
-                      <td className="px-3 py-2.5 text-center whitespace-nowrap">
-                        <StatusBadge value={active ? 'Active' : 'Rejected'} label={active ? 'Active' : 'Deactivated'} />
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-500 max-w-[160px] truncate" title={u.UserProfile?.address ?? ''}>
+                      <td className="px-3 py-2.5 text-slate-500 max-w-[180px] truncate" title={u.UserProfile?.address ?? ''}>
                         {u.UserProfile?.address || 'Not set'}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
