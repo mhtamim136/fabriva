@@ -413,7 +413,9 @@ export class ExportDocsContract extends Contract {
 
         const identity = status === 'Delivered'
             ? this.assertRoleIdentity(ctx, 'Org2MSP', ['buyer'], 'UpdateShipmentStatus(Delivered)')
-            : this.assertRoleIdentity(ctx, 'Org1MSP', ['exporter', 'admin'], `UpdateShipmentStatus(${status})`);
+            : status === 'LoadingApproved'
+                ? this.assertRoleIdentity(ctx, 'Org1MSP', ['admin'], 'UpdateShipmentStatus(LoadingApproved)')
+                : this.assertRoleIdentity(ctx, 'Org1MSP', ['exporter'], 'UpdateShipmentStatus(Dispatched)');
 
         const key = `shipment:${shipmentId}`;
         const existingBytes = await ctx.stub.getState(key);

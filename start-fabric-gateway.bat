@@ -104,7 +104,7 @@ if errorlevel 1 (
     exit /b 1
 )
 echo Deploying TypeScript chaincode 'export-docs'...
-"%GIT_BASH%" -lc "export PATH=\"%DOCKER_BIN_UNIX%:$PATH\"; cd \"$FABRIC_NET_WIN\"; ./network.sh deployCC -c exportchannel -ccn export-docs -ccp ../chaincode/export-docs -ccl typescript -ccv 3.0 -ccs 1"
+"%GIT_BASH%" -lc "export PATH=\"%DOCKER_BIN_UNIX%:$PATH\"; cd \"$FABRIC_NET_WIN\"; ./network.sh deployCC -c exportchannel -ccn export-docs -ccp ../chaincode/export-docs -ccl typescript -ccv 4.0 -ccs 1"
 if errorlevel 1 (
     echo ERROR: Failed to deploy chaincode export-docs.
     pause

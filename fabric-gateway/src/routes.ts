@@ -207,14 +207,15 @@ router.post('/ledger/documents/:id/revoke', async (req: Request, res: Response) 
 router.post('/ledger/documents/:id/supersede', async (req: Request, res: Response) => {
     try {
         const documentId = getParam(req.params.id);
-        const { supersededByDocumentId, signerRole } = req.body ?? {};
+        const { supersededByDocumentId, documentType, signerRole } = req.body ?? {};
         if (!documentId) {
             res.status(400).json({ error: 'documentId is required' });
             return;
         }
 
+        const defaultRole = String(documentType || '') === 'LC' ? 'Bank' : 'Exporter';
         const clients = await getDualOrgClients();
-        const contract = selectRoleContract(clients, allowRoleOverride(signerRole, 'Exporter'));
+        const contract = selectRoleContract(clients, allowRoleOverride(signerRole, defaultRole));
         const committed = await contract.submitAsync('SupersedeDocument', {
             arguments: [documentId, String(supersededByDocumentId || '')],
         });
@@ -304,7 +305,10 @@ router.post('/ledger/shipments/:id/status', async (req: Request, res: Response) 
             return;
         }
 
-        const inferredRole = allowRoleOverride(signerRole, shipmentStatus === 'Delivered' ? 'Buyer' : 'Exporter');
+        const defaultRole = shipmentStatus === 'Delivered'
+            ? 'Buyer'
+            : (shipmentStatus === 'LoadingApproved' ? 'Admin' : 'Exporter');
+        const inferredRole = allowRoleOverride(signerRole, defaultRole);
         const clients = await getDualOrgClients();
         const contract = selectRoleContract(clients, inferredRole);
         const committed = await contract.submitAsync('UpdateShipmentStatus', {

@@ -73,11 +73,12 @@ namespace ExportDocTrackerPlatform.DAL.External
             return PostForTxAsync($"/ledger/documents/{documentId}/revoke", payload);
         }
 
-        public Task<LedgerCallResult> SupersedeDocumentAsync(Guid documentId, Guid supersededByDocumentId)
+        public Task<LedgerCallResult> SupersedeDocumentAsync(Guid documentId, Guid supersededByDocumentId, DocumentType? documentType = null)
         {
             var payload = new
             {
-                supersededByDocumentId = supersededByDocumentId.ToString()
+                supersededByDocumentId = supersededByDocumentId.ToString(),
+                documentType = documentType?.ToString() ?? string.Empty
             };
 
             return PostForTxAsync($"/ledger/documents/{documentId}/supersede", payload);

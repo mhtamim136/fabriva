@@ -73,7 +73,7 @@ namespace ExportDocTrackerPlatform.Controllers
         }
 
         [HttpPut("{id}/approve-loading")]
-        [SessionAuthorizer(UserRole.Exporter, UserRole.Admin)]
+        [SessionAuthorizer(UserRole.Admin)]
         public async Task<IActionResult> ApproveLoading(Guid id)
         {
             var result = await _shipmentService.ApproveLoadingAsync(id);

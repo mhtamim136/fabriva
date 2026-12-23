@@ -34,7 +34,7 @@ namespace ExportDocTrackerPlatform.DAL.External
         Task<LedgerCallResult> AnchorLCAsync(Guid documentId, Guid shipmentId, string fileHash, string dataHash, Guid anchoredBy);
         Task<LedgerCallResult> AttestDocumentAsync(Guid documentId, Guid attestedBy, UserRole role);
         Task<LedgerCallResult> RevokeDocumentAsync(Guid documentId, Guid revokedBy, UserRole role, string reason);
-        Task<LedgerCallResult> SupersedeDocumentAsync(Guid documentId, Guid supersededByDocumentId);
+        Task<LedgerCallResult> SupersedeDocumentAsync(Guid documentId, Guid supersededByDocumentId, DocumentType? documentType = null);
         Task<LedgerVerifyResult> VerifyDocumentAsync(Guid documentId, string hash);
         Task<LedgerCallResult> UpdateShipmentStatusAsync(Guid shipmentId, ShipmentStatus status);
         Task<LedgerCallResult> ResetShipmentLoadingApprovalAsync(Guid shipmentId, string reason);

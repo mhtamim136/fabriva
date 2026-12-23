@@ -361,7 +361,7 @@ export function ShipmentDetailPage() {
                 </Button>
               )}
 
-              {isCreated && (user?.role === 'Exporter' || user?.role === 'Admin') && (
+              {isCreated && user?.role === 'Admin' && (
                 <Button
                   size="sm"
                   variant={preLoadingReady ? 'success' : 'outline'}

@@ -135,6 +135,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                     payload_json = JsonSerializer.Serialize(new
                     {
                         supersededByDocumentId = newDoc.id,
+                        documentType = docType.ToString(),
                         shipmentId
                     }),
                     status = LedgerOutboxStatus.Pending,

@@ -276,7 +276,18 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     var nextId = payload.TryGetProperty("supersededByDocumentId", out var p) && Guid.TryParse(p.GetString(), out var g)
                         ? g
                         : Guid.Empty;
-                    var res = await _ledgerService.SupersedeDocumentAsync(item.entity_id, nextId);
+                    DocumentType? docType = null;
+                    if (payload.TryGetProperty("documentType", out var dtProp)
+                        && Enum.TryParse<DocumentType>(dtProp.GetString(), out var parsedDt))
+                    {
+                        docType = parsedDt;
+                    }
+                    else
+                    {
+                        var doc = await _documentRepository.GetByIdWithAttestedByAsync(item.entity_id);
+                        docType = doc?.document_type;
+                    }
+                    var res = await _ledgerService.SupersedeDocumentAsync(item.entity_id, nextId, docType);
                     return (res.IsSuccess, res.Error);
                 }
 
