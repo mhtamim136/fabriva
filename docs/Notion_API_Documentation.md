@@ -6,7 +6,7 @@ Course: **Advanced Programming With .NET [B], AIUB**
 
 | Member | Role & Ownership |
 | :--- | :--- |
-| Md. Murad Hasan | Core architecture, 3-tier setup, auth/security, database |
+| Md. Murad Hasan | Team Lead & Lead Full-Stack Engineer — System Architecture, Auth/Security, Database, Blockchain & Chaincode, CI/CD, Testing & Deployment |
 | Najiat Islam Rishad | Buyers, export orders, buyer isolation, Postman QA suite |
 | Mubassir Islam Jimel | Hyperledger Fabric chaincode, gateway, shipments, dispatch gate |
 | Hasibul Hasan Rifat | Document vault, attestation, verification, documentation |

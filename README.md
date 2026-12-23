@@ -178,7 +178,7 @@ npx newman run postman/Export_Tracker_API.postman_collection.json
 
 | Name | GitHub | Area |
 | :--- | :--- | :--- |
-| **Md. Murad Hasan** | [@mhtamim136](https://github.com/mhtamim136) | Team Lead, 3-Tier Architecture, Auth/Security & Core UI Shell |
+| **Md. Murad Hasan** | [@mhtamim136](https://github.com/mhtamim136) | Team Lead & Lead Full-Stack Engineer — System Architecture, Auth/Security, Database, Blockchain & Chaincode, CI/CD, Testing & Deployment |
 | **Najiat Islam Rishad** | [@munshi-rishad](https://github.com/munshi-rishad) | Buyers, Export Orders, Buyer Isolation & Postman QA Suite |
 | **Mubassir Islam Jimel** | [@MI-Jimel](https://github.com/MI-Jimel) | Hyperledger Fabric Chaincode, Gateway, Shipments & Dispatch Gate |
 | **Hasibul Hasan Rifat** | [@HasibulHasanRifat-644](https://github.com/HasibulHasanRifat-644) | Document Vault, Attestation, SHA-256 Verify & Documentation |
