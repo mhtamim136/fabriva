@@ -154,7 +154,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
 
             var extractedText = _pdfTextExtractor.ExtractNormalizedText(file.OpenReadStream);
-            var contentCheck = _contentValidator.Validate(docType, shipment, extractedText);
+            var otherShipmentsTotal = await _shipmentRepository.GetTotalAmountForOrderAsync(shipment.export_order_id, excludeShipmentId: shipment.id);
+            var contentCheck = _contentValidator.Validate(docType, shipment, extractedText, otherShipmentsTotal);
 
             PrecheckStatus precheckStatus;
             bool systemDataMatched;

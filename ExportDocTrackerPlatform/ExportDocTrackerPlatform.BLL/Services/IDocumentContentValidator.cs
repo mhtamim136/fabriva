@@ -12,6 +12,6 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
     public interface IDocumentContentValidator
     {
-        DocumentContentCheckResult Validate(DocumentType docType, Shipment shipment, string extractedText);
+        DocumentContentCheckResult Validate(DocumentType docType, Shipment shipment, string extractedText, decimal otherShipmentsTotal = 0m);
     }
 }

@@ -77,6 +77,22 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Conflict, "A shipment with this BL number already exists.");
             }
 
+            if (dto.shipment_amount.HasValue)
+            {
+                if (dto.shipment_amount.Value <= 0)
+                {
+                    return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.BadRequest, "shipment_amount must be greater than 0.");
+                }
+
+                var existingTotal = await _shipmentRepository.GetTotalAmountForOrderAsync(order.id);
+                if (existingTotal + dto.shipment_amount.Value > order.total_amount)
+                {
+                    return ServiceResult<ShipmentDto>.Fail(
+                        ServiceStatusCodes.BadRequest,
+                        $"Cumulative shipment amount ({existingTotal + dto.shipment_amount.Value:N2}) exceeds order total amount ({order.total_amount:N2}).");
+                }
+            }
+
             var shipment = _mapper.Map<Shipment>(dto);
             shipment.id = Guid.NewGuid();
             shipment.shipment_number = normalizedShipmentNo;
@@ -196,6 +212,38 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (blAttested && !string.Equals(shipment.bl_number, normalizedBl, StringComparison.Ordinal))
             {
                 return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot change bl_number after the Bill of Lading has been attested.");
+            }
+
+            var ciAttested = shipment.Documents.Any(d =>
+                !d.is_replaced && d.document_type == DocumentType.CommercialInvoice && d.attest_status == AttestStatus.Attested);
+
+            if (ciAttested && dto.shipment_amount != shipment.shipment_amount)
+            {
+                return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.Conflict, "Cannot change shipment_amount after the Commercial Invoice has been attested.");
+            }
+
+            if (dto.shipment_amount.HasValue)
+            {
+                if (dto.shipment_amount.Value <= 0)
+                {
+                    return ServiceResult<ShipmentDto>.Fail(ServiceStatusCodes.BadRequest, "shipment_amount must be greater than 0.");
+                }
+
+                var capAmount = shipment.lc_amount ?? shipment.ExportOrder!.total_amount;
+                if (shipment.lc_amount.HasValue && shipment.lc_partial_shipment_allowed == false && dto.shipment_amount.Value != shipment.lc_amount.Value)
+                {
+                    return ServiceResult<ShipmentDto>.Fail(
+                        ServiceStatusCodes.BadRequest,
+                        $"Partial shipment is not allowed under this LC; shipment_amount must equal the LC amount ({shipment.lc_amount.Value:N2}).");
+                }
+
+                var otherTotal = await _shipmentRepository.GetTotalAmountForOrderAsync(shipment.export_order_id, excludeShipmentId: id);
+                if (otherTotal + dto.shipment_amount.Value > capAmount)
+                {
+                    return ServiceResult<ShipmentDto>.Fail(
+                        ServiceStatusCodes.BadRequest,
+                        $"Cumulative shipment amount ({otherTotal + dto.shipment_amount.Value:N2}) exceeds LC/order limit ({capAmount:N2}).");
+                }
             }
 
             if (shipment.status == ShipmentStatus.LoadingApproved)

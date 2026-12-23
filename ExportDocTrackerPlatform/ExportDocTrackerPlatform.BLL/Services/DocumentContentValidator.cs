@@ -8,7 +8,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
     {
         private static readonly Regex SwiftExpiryRegex = new(@":31D:[^0-9]*(\d{6})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        public DocumentContentCheckResult Validate(DocumentType docType, Shipment shipment, string extractedText)
+        // Matches explicit total/amount labels while skipping currency tags and separators.
+        private static readonly Regex LabeledTotalRegex = new(
+            @"(?:grand\s+total|total\s+amount|invoice\s+total|net\s+total|total\s+value|total\s+fob(?:\s+value)?|total\s+cif(?:\s+value)?|lc\s+amount|amount\s+payable|:32B:)\s*[:\-]?\s*(?:USD|EUR|GBP|BDT|SEK|\$|€|£)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+(?:\.\d{2})?)(?![\d]|,\d{1,3}|\.\d{1,3})",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        public DocumentContentCheckResult Validate(DocumentType docType, Shipment shipment, string extractedText, decimal otherShipmentsTotal = 0m)
         {
             var alnumCount = extractedText.Count(char.IsLetterOrDigit);
             if (string.IsNullOrWhiteSpace(extractedText) || alnumCount < 20)
@@ -29,11 +34,42 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
             if (order != null && (docType == DocumentType.LC || docType == DocumentType.CommercialInvoice))
             {
-                var expectedAmount = docType == DocumentType.CommercialInvoice
-                    ? (shipment.shipment_amount ?? shipment.lc_amount ?? order.total_amount)
-                    : (shipment.lc_amount ?? order.total_amount);
+                var contractCap = shipment.lc_amount ?? order.total_amount;
+                decimal expectedAmount;
 
-                if (!ContainsAmountExact(extractedText, expectedAmount))
+                if (docType == DocumentType.CommercialInvoice)
+                {
+                    if (shipment.lc_amount.HasValue && shipment.lc_partial_shipment_allowed == false)
+                    {
+                        expectedAmount = shipment.lc_amount.Value;
+                    }
+                    else if (shipment.shipment_amount.HasValue)
+                    {
+                        if (otherShipmentsTotal + shipment.shipment_amount.Value > contractCap)
+                        {
+                            return Fail($"Cumulative shipment amount ({otherShipmentsTotal + shipment.shipment_amount.Value:N2}) exceeds LC/contract limit ({contractCap:N2}).");
+                        }
+
+                        expectedAmount = shipment.shipment_amount.Value;
+                    }
+                    else
+                    {
+                        expectedAmount = contractCap;
+                    }
+                }
+                else
+                {
+                    expectedAmount = contractCap;
+                }
+
+                if (TryExtractLabeledTotal(extractedText, out var extractedTotal))
+                {
+                    if (extractedTotal != expectedAmount)
+                    {
+                        return Fail($"PDF content mismatch: extracted total {extractedTotal:N2} does not match expected {expectedAmount:N2} for {docType}.");
+                    }
+                }
+                else if (!ContainsAmountExact(extractedText, expectedAmount))
                 {
                     return Fail($"PDF content mismatch: expected amount {expectedAmount:N2} does not match uploaded {docType}.");
                 }
@@ -81,6 +117,20 @@ namespace ExportDocTrackerPlatform.BLL.Services
             };
         }
 
+        public static bool TryExtractLabeledTotal(string text, out decimal total)
+        {
+            total = 0m;
+            var matches = LabeledTotalRegex.Matches(text);
+            if (matches.Count == 0)
+            {
+                return false;
+            }
+
+            // Use the last labeled total (e.g. Grand Total over subtotal).
+            var raw = matches[^1].Groups[1].Value.Replace(",", string.Empty);
+            return decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out total);
+        }
+
         public static bool ContainsTokenExact(string text, string token)
         {
             if (string.IsNullOrWhiteSpace(token))
@@ -103,7 +153,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 .Distinct(StringComparer.Ordinal)
                 .Select(Regex.Escape);
 
-            var decimalPattern = $@"(?<![\d.,])({string.Join('|', variants)})(?![\d])";
+            // Prevent matching 50,000.00 inside 50,000,000.00 or 150,000.00.
+            var decimalPattern = $@"(?<![\d.,])({string.Join('|', variants)})(?![\d]|,\d|\.\d)";
             if (Regex.IsMatch(text, decimalPattern))
             {
                 return true;
@@ -113,7 +164,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
             {
                 var whole = ((long)amount).ToString(CultureInfo.InvariantCulture);
                 var groupedWhole = ((long)amount).ToString("N0", CultureInfo.InvariantCulture);
-                return Regex.IsMatch(text, $@"(?<![\d.,])({Regex.Escape(whole)}|{Regex.Escape(groupedWhole)})(?![\d])");
+                // Prevent matching 50,000 inside 50,000,000.00 or 50,000.50.
+                return Regex.IsMatch(text, $@"(?<![\d.,])({Regex.Escape(whole)}|{Regex.Escape(groupedWhole)})(?![\d]|,\d{{1,3}}|\.\d{{1,3}})");
             }
 
             return false;

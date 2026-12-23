@@ -95,6 +95,18 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                     || s.Documents.Any(d => !d.is_replaced && d.attest_status == AttestStatus.Attested)));
         }
 
+        public async Task<decimal> GetTotalAmountForOrderAsync(Guid exportOrderId, Guid? excludeShipmentId = null)
+        {
+            var amounts = await _context.Shipments
+                .AsNoTracking()
+                .Where(s => s.export_order_id == exportOrderId
+                    && (!excludeShipmentId.HasValue || s.id != excludeShipmentId.Value))
+                .Select(s => s.shipment_amount ?? s.lc_amount ?? 0m)
+                .ToListAsync();
+
+            return amounts.Sum();
+        }
+
         public async Task AddAsync(Shipment shipment)
         {
             await _context.Shipments.AddAsync(shipment);
