@@ -59,6 +59,25 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
 
         public async Task<List<Document>> GetReviewQueueAsync(UserRole role, Guid? bankId, Guid? buyerId)
         {
+            var query = BuildReviewQueueQuery(role, bankId, buyerId);
+            return query == null ? new List<Document>() : await query.ToListAsync();
+        }
+
+        public async Task<(List<Document> Items, int TotalCount)> GetPagedReviewQueueAsync(UserRole role, Guid? bankId, Guid? buyerId, int page, int pageSize)
+        {
+            var query = BuildReviewQueueQuery(role, bankId, buyerId);
+            if (query == null)
+            {
+                return (new List<Document>(), 0);
+            }
+
+            var totalCount = await query.CountAsync();
+            var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            return (items, totalCount);
+        }
+
+        private IQueryable<Document>? BuildReviewQueueQuery(UserRole role, Guid? bankId, Guid? buyerId)
+        {
             IQueryable<Document> query = _context.Documents
                 .AsNoTracking()
                 .Include(d => d.Shipment)
@@ -71,7 +90,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             {
                 if (!bankId.HasValue)
                 {
-                    return new List<Document>();
+                    return null;
                 }
                 query = query.Where(d =>
                     (d.document_type == DocumentType.CommercialInvoice || d.document_type == DocumentType.PackingList)
@@ -89,7 +108,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             {
                 if (!buyerId.HasValue)
                 {
-                    return new List<Document>();
+                    return null;
                 }
                 query = query.Where(d =>
                     d.precheck_status == PrecheckStatus.Failed
@@ -99,10 +118,10 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             }
             else
             {
-                return new List<Document>();
+                return null;
             }
 
-            return await query.OrderBy(d => d.uploaded_at).ToListAsync();
+            return query.OrderBy(d => d.uploaded_at);
         }
 
         public async Task<List<LedgerOutbox>> SaveUploadedDocumentWithReplacementAsync(

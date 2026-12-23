@@ -1,4 +1,5 @@
 using AutoMapper;
+using ExportDocTrackerPlatform.BLL.DTOs;
 using ExportDocTrackerPlatform.BLL.DTOs.Documents;
 using ExportDocTrackerPlatform.DAL.External;
 using ExportDocTrackerPlatform.DAL.Model;
@@ -424,12 +425,13 @@ namespace ExportDocTrackerPlatform.BLL.Services
                     : "LC anchored in SQL (queued for automatic ledger sync).");
         }
 
-        public async Task<ServiceResult<List<DocumentDto>>> GetReviewQueueAsync()
+        public async Task<ServiceResult<PagedResultDto<DocumentDto>>> GetReviewQueueAsync(int page = 1, int pageSize = 20)
         {
+            var (p, ps) = PaginationHelper.Normalize(page, pageSize);
             var currentUser = await _currentUserService.GetCurrentUserAsync();
             if (currentUser == null)
             {
-                return ServiceResult<List<DocumentDto>>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+                return ServiceResult<PagedResultDto<DocumentDto>>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
             }
 
             Guid? bankId = null;
@@ -443,8 +445,9 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 buyerId = await _buyerAccessService.GetLinkedBuyerIdAsync();
             }
 
-            var docs = await _documentRepository.GetReviewQueueAsync(currentUser.role, bankId, buyerId);
-            return ServiceResult<List<DocumentDto>>.Success(_mapper.Map<List<DocumentDto>>(docs));
+            var (docs, totalCount) = await _documentRepository.GetPagedReviewQueueAsync(currentUser.role, bankId, buyerId, p, ps);
+            var dtos = _mapper.Map<List<DocumentDto>>(docs);
+            return ServiceResult<PagedResultDto<DocumentDto>>.Success(PaginationHelper.Create(dtos, p, ps, totalCount));
         }
 
         public async Task<ServiceResult<DocumentDto>> WaiveDiscrepancyAsync(Guid documentId, WaiveDiscrepancyDto dto)

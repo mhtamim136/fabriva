@@ -18,9 +18,9 @@ namespace ExportDocTrackerPlatform.Controllers
         }
 
         [HttpGet("failed")]
-        public async Task<IActionResult> GetFailed()
+        public async Task<IActionResult> GetFailed([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
         {
-            var result = await _outboxService.GetFailedAsync();
+            var result = await _outboxService.GetFailedAsync(page, pageSize);
             return Ok(result.Data);
         }
 

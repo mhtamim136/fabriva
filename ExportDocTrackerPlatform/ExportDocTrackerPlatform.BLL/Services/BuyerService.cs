@@ -1,4 +1,5 @@
 using AutoMapper;
+using ExportDocTrackerPlatform.BLL.DTOs;
 using ExportDocTrackerPlatform.BLL.DTOs.Buyers;
 using ExportDocTrackerPlatform.DAL.Model;
 using ExportDocTrackerPlatform.DAL.Repositories;
@@ -66,10 +67,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return ServiceResult<BuyerDto>.Success(_mapper.Map<BuyerDto>(buyer), ServiceStatusCodes.Created, "Buyer created successfully.");
         }
 
-        public async Task<ServiceResult<List<BuyerDto>>> GetAllAsync()
+        public async Task<ServiceResult<PagedResultDto<BuyerDto>>> GetAllAsync(int page = 1, int pageSize = 20)
         {
-            var buyers = await _buyerRepository.GetAllOrderedAsync();
-            return ServiceResult<List<BuyerDto>>.Success(_mapper.Map<List<BuyerDto>>(buyers));
+            var (p, ps) = PaginationHelper.Normalize(page, pageSize);
+            var (buyers, totalCount) = await _buyerRepository.GetPagedOrderedAsync(p, ps);
+            var dtos = _mapper.Map<List<BuyerDto>>(buyers);
+            return ServiceResult<PagedResultDto<BuyerDto>>.Success(PaginationHelper.Create(dtos, p, ps, totalCount));
         }
 
         public async Task<ServiceResult<BuyerDto>> GetByIdAsync(Guid id)

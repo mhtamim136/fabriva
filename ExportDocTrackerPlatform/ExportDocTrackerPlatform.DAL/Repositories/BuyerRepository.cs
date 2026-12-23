@@ -21,6 +21,17 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 .ToListAsync();
         }
 
+        public async Task<(List<Buyer> Items, int TotalCount)> GetPagedOrderedAsync(int page, int pageSize)
+        {
+            var query = _context.Buyers
+                .AsNoTracking()
+                .OrderBy(b => b.name);
+
+            var totalCount = await query.CountAsync();
+            var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            return (items, totalCount);
+        }
+
         public async Task<Buyer?> GetByIdAsync(Guid id, bool asNoTracking = true)
         {
             IQueryable<Buyer> query = _context.Buyers;

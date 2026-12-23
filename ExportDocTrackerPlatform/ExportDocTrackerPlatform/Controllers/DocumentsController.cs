@@ -89,9 +89,9 @@ namespace ExportDocTrackerPlatform.Controllers
 
         [HttpGet("/api/documents/review-queue")]
         [SessionAuthorizer(UserRole.Bank, UserRole.Admin, UserRole.Buyer)]
-        public async Task<IActionResult> GetReviewQueue()
+        public async Task<IActionResult> GetReviewQueue([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
         {
-            var result = await _documentService.GetReviewQueueAsync();
+            var result = await _documentService.GetReviewQueueAsync(page, pageSize);
             if (!result.IsSuccess)
             {
                 return StatusCode(result.StatusCode, new { message = result.Message });

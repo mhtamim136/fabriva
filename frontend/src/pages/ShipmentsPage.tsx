@@ -6,6 +6,7 @@ import { ApiError } from '../api/client';
 import { ordersApi, shipmentsApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { ComplianceBar, RouteTrack } from '../components/RouteTrack';
+import { PaginationBar } from '../components/PaginationBar';
 import { useToast } from '../components/ToastProvider';
 import {
   Button,
@@ -30,6 +31,8 @@ export function ShipmentsPage() {
 
   const [statusFilter, setStatusFilter] = useState<'All' | ShipmentStatus>('All');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   const [modalOpen, setModalOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -41,16 +44,19 @@ export function ShipmentsPage() {
   const [pod, setPod] = useState('');
   const [etd, setEtd] = useState('');
 
-  const { data: shipments = [], isLoading } = useQuery({
-    queryKey: ['shipments'],
-    queryFn: shipmentsApi.getAll,
+  const { data: pagedShipments, isLoading } = useQuery({
+    queryKey: ['shipments', page, pageSize],
+    queryFn: () => shipmentsApi.getAll(page, pageSize),
   });
 
-  const { data: orders = [] } = useQuery({
-    queryKey: ['orders'],
-    queryFn: ordersApi.getAll,
+  const { data: pagedOrders } = useQuery({
+    queryKey: ['orders', 1, 100],
+    queryFn: () => ordersApi.getAll(1, 100),
     enabled: canCreate,
   });
+
+  const shipments = pagedShipments?.items ?? [];
+  const orders = pagedOrders?.items ?? [];
 
   const eligibleOrders = orders.filter((o) => o.status !== 'Delivered');
 
@@ -197,6 +203,18 @@ export function ShipmentsPage() {
             </Card>
           ))}
         </div>
+      )}
+
+      {pagedShipments && pagedShipments.totalPages > 1 && (
+        <Card className="mt-5">
+          <PaginationBar
+            page={pagedShipments.page}
+            pageSize={pagedShipments.pageSize}
+            totalCount={pagedShipments.totalCount}
+            totalPages={pagedShipments.totalPages}
+            onPageChange={setPage}
+          />
+        </Card>
       )}
 
       <Modal open={modalOpen} title="Create New Shipment" onClose={() => setModalOpen(false)}>

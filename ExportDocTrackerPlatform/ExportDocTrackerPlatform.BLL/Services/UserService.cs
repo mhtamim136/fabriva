@@ -1,4 +1,5 @@
 using AutoMapper;
+using ExportDocTrackerPlatform.BLL.DTOs;
 using ExportDocTrackerPlatform.BLL.DTOs.Users;
 using ExportDocTrackerPlatform.DAL.Model;
 using ExportDocTrackerPlatform.DAL.Repositories;
@@ -25,11 +26,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
             _passwordHasher = passwordHasher;
         }
 
-        public async Task<ServiceResult<List<UserDto>>> GetAllUsersAsync()
+        public async Task<ServiceResult<PagedResultDto<UserDto>>> GetAllUsersAsync(int page = 1, int pageSize = 20)
         {
-            var users = await _userRepository.GetAllWithProfileAsync();
+            var (p, ps) = PaginationHelper.Normalize(page, pageSize);
+            var (users, totalCount) = await _userRepository.GetPagedWithProfileAsync(p, ps);
             var dtos = _mapper.Map<List<UserDto>>(users);
-            return ServiceResult<List<UserDto>>.Success(dtos);
+            return ServiceResult<PagedResultDto<UserDto>>.Success(PaginationHelper.Create(dtos, p, ps, totalCount));
         }
 
         public async Task<ServiceResult<UserDto>> GetUserByIdAsync(Guid id)

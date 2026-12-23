@@ -35,9 +35,9 @@ namespace ExportDocTrackerPlatform.Controllers
 
         [HttpGet]
         [SessionAuthorizer(UserRole.Exporter, UserRole.Admin)]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
         {
-            var result = await _buyerService.GetAllAsync();
+            var result = await _buyerService.GetAllAsync(page, pageSize);
             return Ok(result.Data);
         }
 

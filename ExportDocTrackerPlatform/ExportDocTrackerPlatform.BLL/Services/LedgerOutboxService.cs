@@ -140,11 +140,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return processed;
         }
 
-        public async Task<ServiceResult<List<LedgerOutboxItemDto>>> GetFailedAsync()
+        public async Task<ServiceResult<PagedResultDto<LedgerOutboxItemDto>>> GetFailedAsync(int page = 1, int pageSize = 20)
         {
-            var rows = await _outboxRepository.GetFailedAsync();
+            var (p, ps) = PaginationHelper.Normalize(page, pageSize);
+            var (rows, totalCount) = await _outboxRepository.GetPagedFailedAsync(p, ps);
             var dtos = rows.Select(MapDto).ToList();
-            return ServiceResult<List<LedgerOutboxItemDto>>.Success(dtos);
+            return ServiceResult<PagedResultDto<LedgerOutboxItemDto>>.Success(PaginationHelper.Create(dtos, p, ps, totalCount));
         }
 
         public async Task<ServiceResult<LedgerOutboxItemDto>> RetryFailedAsync(Guid id)

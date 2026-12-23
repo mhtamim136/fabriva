@@ -15,6 +15,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             bool isPreLoadingDoc,
             bool isAnchoredLc = false);
         Task<List<Document>> GetReviewQueueAsync(UserRole role, Guid? bankId, Guid? buyerId);
+        Task<(List<Document> Items, int TotalCount)> GetPagedReviewQueueAsync(UserRole role, Guid? bankId, Guid? buyerId, int page, int pageSize);
         Task AddOutboxAsync(LedgerOutbox item);
         Task AddVerificationAsync(DocumentVerification verification);
         void SetOriginalRowVersion(Document document, byte[] rowVersion);

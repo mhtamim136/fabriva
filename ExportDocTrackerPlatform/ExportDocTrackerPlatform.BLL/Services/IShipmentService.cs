@@ -1,3 +1,4 @@
+using ExportDocTrackerPlatform.BLL.DTOs;
 using ExportDocTrackerPlatform.BLL.DTOs.Shipments;
 
 namespace ExportDocTrackerPlatform.BLL.Services
@@ -5,7 +6,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
     public interface IShipmentService
     {
         Task<ServiceResult<ShipmentDto>> CreateAsync(CreateShipmentDto dto);
-        Task<ServiceResult<List<ShipmentDto>>> GetAllAsync();
+        Task<ServiceResult<PagedResultDto<ShipmentDto>>> GetAllAsync(int page = 1, int pageSize = 20);
         Task<ServiceResult<ShipmentDto>> GetByIdAsync(Guid id);
         Task<ServiceResult<ShipmentDto>> UpdateAsync(Guid id, UpdateShipmentDto dto);
         Task<ServiceResult<ApproveLoadingResultDto>> ApproveLoadingAsync(Guid id);

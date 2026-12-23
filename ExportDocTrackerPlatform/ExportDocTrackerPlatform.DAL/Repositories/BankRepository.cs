@@ -22,6 +22,18 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 .ToListAsync();
         }
 
+        public async Task<(List<Bank> Items, int TotalCount)> GetPagedAsync(int page, int pageSize)
+        {
+            var query = _context.Banks
+                .AsNoTracking()
+                .OrderBy(b => b.bank_type)
+                .ThenBy(b => b.name);
+
+            var totalCount = await query.CountAsync();
+            var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            return (items, totalCount);
+        }
+
         public async Task<Bank?> GetByIdAsync(Guid id, bool asNoTracking = true)
         {
             IQueryable<Bank> query = _context.Banks;

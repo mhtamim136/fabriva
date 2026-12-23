@@ -1,4 +1,5 @@
 using AutoMapper;
+using ExportDocTrackerPlatform.BLL.DTOs;
 using ExportDocTrackerPlatform.BLL.DTOs.Banks;
 using ExportDocTrackerPlatform.DAL.Model;
 using ExportDocTrackerPlatform.DAL.Repositories;
@@ -67,10 +68,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return ServiceResult<BankDto>.Success(_mapper.Map<BankDto>(bank), ServiceStatusCodes.Created, "Bank registered successfully.");
         }
 
-        public async Task<ServiceResult<List<BankDto>>> GetAllAsync()
+        public async Task<ServiceResult<PagedResultDto<BankDto>>> GetAllAsync(int page = 1, int pageSize = 20)
         {
-            var banks = await _bankRepository.GetAllAsync();
-            return ServiceResult<List<BankDto>>.Success(_mapper.Map<List<BankDto>>(banks));
+            var (p, ps) = PaginationHelper.Normalize(page, pageSize);
+            var (banks, totalCount) = await _bankRepository.GetPagedAsync(p, ps);
+            var dtos = _mapper.Map<List<BankDto>>(banks);
+            return ServiceResult<PagedResultDto<BankDto>>.Success(PaginationHelper.Create(dtos, p, ps, totalCount));
         }
 
         public async Task<ServiceResult<BankDto>> GetByIdAsync(Guid id)

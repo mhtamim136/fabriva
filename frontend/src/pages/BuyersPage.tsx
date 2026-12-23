@@ -4,6 +4,7 @@ import { Pencil, Plus, Search } from 'lucide-react';
 import { ApiError } from '../api/client';
 import { buyersApi } from '../api/endpoints';
 import { InitialsBadge } from '../components/BrandMark';
+import { PaginationBar } from '../components/PaginationBar';
 import { useToast } from '../components/ToastProvider';
 import { Button, Card, FieldLabel, Input, Modal, PageHeader, StatusBadge } from '../components/ui';
 import type { BuyerDto } from '../types/api';
@@ -12,6 +13,8 @@ export function BuyersPage() {
   const { notify } = useToast();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<BuyerDto | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -22,10 +25,11 @@ export function BuyersPage() {
   const [contactPerson, setContactPerson] = useState('');
   const [userId, setUserId] = useState('');
 
-  const { data: buyers = [], isLoading } = useQuery({
-    queryKey: ['buyers'],
-    queryFn: buyersApi.getAll,
+  const { data: pagedBuyers, isLoading } = useQuery({
+    queryKey: ['buyers', page, pageSize],
+    queryFn: () => buyersApi.getAll(page, pageSize),
   });
+  const buyers = pagedBuyers?.items ?? [];
 
   const openCreate = () => {
     setEditing(null);
@@ -195,6 +199,13 @@ export function BuyersPage() {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={pagedBuyers?.page ?? page}
+          pageSize={pagedBuyers?.pageSize ?? pageSize}
+          totalCount={pagedBuyers?.totalCount ?? 0}
+          totalPages={pagedBuyers?.totalPages ?? 0}
+          onPageChange={setPage}
+        />
       </Card>
 
       <Modal

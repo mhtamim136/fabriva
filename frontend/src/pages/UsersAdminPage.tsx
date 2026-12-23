@@ -4,6 +4,7 @@ import { UserPlus } from 'lucide-react';
 import { ApiError } from '../api/client';
 import { authApi, usersApi } from '../api/endpoints';
 import { InitialsBadge } from '../components/BrandMark';
+import { PaginationBar } from '../components/PaginationBar';
 import { useToast } from '../components/ToastProvider';
 import {
   Button,
@@ -25,16 +26,19 @@ export function UsersAdminPage() {
   const queryClient = useQueryClient();
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   const [formError, setFormError] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('Exporter');
 
-  const { data: users = [], isLoading } = useQuery({
-    queryKey: ['users'],
-    queryFn: usersApi.getAll,
+  const { data: pagedUsers, isLoading } = useQuery({
+    queryKey: ['users', page, pageSize],
+    queryFn: () => usersApi.getAll(page, pageSize),
   });
+  const users = pagedUsers?.items ?? [];
 
   const registerMutation = useMutation({
     mutationFn: () =>
@@ -142,6 +146,13 @@ export function UsersAdminPage() {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={pagedUsers?.page ?? page}
+          pageSize={pagedUsers?.pageSize ?? pageSize}
+          totalCount={pagedUsers?.totalCount ?? 0}
+          totalPages={pagedUsers?.totalPages ?? 0}
+          onPageChange={setPage}
+        />
       </Card>
 
       <Modal open={modalOpen} title="Add Workspace Account" onClose={() => setModalOpen(false)}>

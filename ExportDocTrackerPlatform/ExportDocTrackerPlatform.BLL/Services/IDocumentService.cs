@@ -1,3 +1,4 @@
+using ExportDocTrackerPlatform.BLL.DTOs;
 using ExportDocTrackerPlatform.BLL.DTOs.Documents;
 
 namespace ExportDocTrackerPlatform.BLL.Services
@@ -7,7 +8,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
         Task<ServiceResult<DocumentDto>> UploadAsync(Guid shipmentId, UploadDocumentDto dto, string? rawDocumentType);
         Task<ServiceResult<DocumentDto>> AnchorLcAsync(Guid shipmentId, AnchorLcDto dto);
         Task<ServiceResult<List<DocumentDto>>> GetByShipmentAsync(Guid shipmentId);
-        Task<ServiceResult<List<DocumentDto>>> GetReviewQueueAsync();
+        Task<ServiceResult<PagedResultDto<DocumentDto>>> GetReviewQueueAsync(int page = 1, int pageSize = 20);
         Task<ServiceResult<DocumentDto>> GetByIdAsync(Guid documentId);
         Task<ServiceResult<DocumentFileDto>> GetFileAsync(Guid documentId);
         Task<ServiceResult<DocumentDto>> AttestAsync(Guid documentId, AttestDocumentDto dto);

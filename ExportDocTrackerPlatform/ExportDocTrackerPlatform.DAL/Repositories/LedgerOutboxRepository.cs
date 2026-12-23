@@ -33,6 +33,18 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 .ToListAsync();
         }
 
+        public async Task<(List<LedgerOutbox> Items, int TotalCount)> GetPagedFailedAsync(int page, int pageSize)
+        {
+            var query = _context.LedgerOutbox
+                .AsNoTracking()
+                .Where(o => o.status == LedgerOutboxStatus.Failed)
+                .OrderBy(o => o.sequence_number);
+
+            var totalCount = await query.CountAsync();
+            var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            return (items, totalCount);
+        }
+
         public async Task<List<LedgerOutbox>> GetAllFailedTrackedAsync()
         {
             return await _context.LedgerOutbox

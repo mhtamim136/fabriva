@@ -15,6 +15,19 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
 
         public async Task<List<Shipment>> GetShipmentsWithOrderAndChecklistAsync(Guid? buyerIdFilter = null, Guid? exporterUserIdFilter = null, Guid? advisingBankIdFilter = null)
         {
+            return await BuildShipmentsQuery(buyerIdFilter, exporterUserIdFilter, advisingBankIdFilter).ToListAsync();
+        }
+
+        public async Task<(List<Shipment> Items, int TotalCount)> GetPagedShipmentsWithOrderAndChecklistAsync(int page, int pageSize, Guid? buyerIdFilter = null, Guid? exporterUserIdFilter = null, Guid? advisingBankIdFilter = null)
+        {
+            var query = BuildShipmentsQuery(buyerIdFilter, exporterUserIdFilter, advisingBankIdFilter);
+            var totalCount = await query.CountAsync();
+            var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            return (items, totalCount);
+        }
+
+        private IQueryable<Shipment> BuildShipmentsQuery(Guid? buyerIdFilter, Guid? exporterUserIdFilter, Guid? advisingBankIdFilter)
+        {
             IQueryable<Shipment> query = _context.Shipments
                 .AsNoTracking()
                 .Include(s => s.ExportOrder)
@@ -34,9 +47,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 query = query.Where(s => s.ExportOrder != null && s.ExportOrder.advising_bank_id == advisingBankIdFilter.Value);
             }
 
-            return await query
-                .OrderBy(s => s.shipment_number)
-                .ToListAsync();
+            return query.OrderBy(s => s.shipment_number);
         }
 
         public async Task<Shipment?> GetByIdWithDetailsAsync(

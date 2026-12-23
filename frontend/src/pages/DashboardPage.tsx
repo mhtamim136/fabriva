@@ -31,25 +31,26 @@ export function DashboardPage() {
   const canViewOrders = user?.role === 'Exporter' || user?.role === 'Buyer' || user?.role === 'Admin';
 
   const shipmentsQuery = useQuery({
-    queryKey: ['shipments'],
-    queryFn: shipmentsApi.getAll,
+    queryKey: ['shipments', 1, 100],
+    queryFn: () => shipmentsApi.getAll(1, 100),
   });
 
   const ordersQuery = useQuery({
-    queryKey: ['orders'],
-    queryFn: ordersApi.getAll,
+    queryKey: ['orders', 1, 100],
+    queryFn: () => ordersApi.getAll(1, 100),
     enabled: canViewOrders,
   });
 
   const buyersQuery = useQuery({
-    queryKey: ['buyers'],
-    queryFn: buyersApi.getAll,
+    queryKey: ['buyers', 1, 100],
+    queryFn: () => buyersApi.getAll(1, 100),
     enabled: canViewBuyers,
   });
 
-  const shipments = shipmentsQuery.data ?? [];
-  const orders = ordersQuery.data ?? [];
-  const buyers = buyersQuery.data ?? [];
+  const shipments = shipmentsQuery.data?.items ?? [];
+  const ordersTotal = ordersQuery.data?.totalCount ?? 0;
+  const buyersTotal = buyersQuery.data?.totalCount ?? 0;
+  const shipmentsTotal = shipmentsQuery.data?.totalCount ?? shipments.length;
 
   const totalSlots = shipments.length * 5;
   const approvedSlots = shipments.reduce(
@@ -84,7 +85,7 @@ export function DashboardPage() {
   const kpis = [
     {
       label: 'Active Shipments',
-      value: shipments.length,
+      value: shipmentsTotal,
       to: '/shipments',
       icon: Anchor,
       tone: 'text-[#2563EB] bg-blue-50',
@@ -103,7 +104,7 @@ export function DashboardPage() {
       ? [
           {
             label: 'Export Orders',
-            value: orders.length,
+            value: ordersTotal,
             to: '/orders',
             icon: Package,
             tone: 'text-indigo-700 bg-indigo-50',
@@ -114,7 +115,7 @@ export function DashboardPage() {
       ? [
           {
             label: 'Registered Buyers',
-            value: buyers.length,
+            value: buyersTotal,
             to: '/buyers',
             icon: Building2,
             tone: 'text-amber-700 bg-amber-50',

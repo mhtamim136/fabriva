@@ -1,4 +1,5 @@
 using AutoMapper;
+using ExportDocTrackerPlatform.BLL.DTOs;
 using ExportDocTrackerPlatform.BLL.DTOs.Shipments;
 using ExportDocTrackerPlatform.DAL.External;
 using ExportDocTrackerPlatform.DAL.Model;
@@ -122,12 +123,13 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return ServiceResult<ShipmentDto>.Success(_mapper.Map<ShipmentDto>(shipment), ServiceStatusCodes.Created, "Shipment and 5-document checklist created successfully.");
         }
 
-        public async Task<ServiceResult<List<ShipmentDto>>> GetAllAsync()
+        public async Task<ServiceResult<PagedResultDto<ShipmentDto>>> GetAllAsync(int page = 1, int pageSize = 20)
         {
+            var (p, ps) = PaginationHelper.Normalize(page, pageSize);
             var currentUser = await _currentUserService.GetCurrentUserAsync();
             if (currentUser == null)
             {
-                return ServiceResult<List<ShipmentDto>>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+                return ServiceResult<PagedResultDto<ShipmentDto>>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
             }
 
             Guid? buyerFilter = null;
@@ -138,7 +140,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 var linkedBuyerId = await _buyerAccessService.GetLinkedBuyerIdAsync();
                 if (!linkedBuyerId.HasValue)
                 {
-                    return ServiceResult<List<ShipmentDto>>.Success(new List<ShipmentDto>());
+                    return ServiceResult<PagedResultDto<ShipmentDto>>.Success(PaginationHelper.Create(new List<ShipmentDto>(), p, ps, 0));
                 }
 
                 buyerFilter = linkedBuyerId.Value;
@@ -152,14 +154,15 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 var linkedBankId = await _buyerAccessService.GetLinkedBankIdAsync();
                 if (!linkedBankId.HasValue)
                 {
-                    return ServiceResult<List<ShipmentDto>>.Success(new List<ShipmentDto>());
+                    return ServiceResult<PagedResultDto<ShipmentDto>>.Success(PaginationHelper.Create(new List<ShipmentDto>(), p, ps, 0));
                 }
 
                 bankFilter = linkedBankId.Value;
             }
 
-            var shipments = await _shipmentRepository.GetShipmentsWithOrderAndChecklistAsync(buyerFilter, exporterFilter, bankFilter);
-            return ServiceResult<List<ShipmentDto>>.Success(_mapper.Map<List<ShipmentDto>>(shipments));
+            var (shipments, totalCount) = await _shipmentRepository.GetPagedShipmentsWithOrderAndChecklistAsync(p, ps, buyerFilter, exporterFilter, bankFilter);
+            var dtos = _mapper.Map<List<ShipmentDto>>(shipments);
+            return ServiceResult<PagedResultDto<ShipmentDto>>.Success(PaginationHelper.Create(dtos, p, ps, totalCount));
         }
 
         public async Task<ServiceResult<ShipmentDto>> GetByIdAsync(Guid id)

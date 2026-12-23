@@ -23,6 +23,19 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 .ToListAsync();
         }
 
+        public async Task<(List<User> Items, int TotalCount)> GetPagedWithProfileAsync(int page, int pageSize)
+        {
+            var query = _context.Users
+                .AsNoTracking()
+                .Include(u => u.UserProfile)
+                .OrderBy(u => u.role)
+                .ThenBy(u => u.email);
+
+            var totalCount = await query.CountAsync();
+            var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            return (items, totalCount);
+        }
+
         public async Task<User?> GetByIdAsync(Guid id, bool includeProfile = false, bool asNoTracking = true)
         {
             IQueryable<User> query = _context.Users;

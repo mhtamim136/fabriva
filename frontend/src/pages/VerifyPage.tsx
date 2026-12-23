@@ -29,11 +29,11 @@ export function VerifyPage() {
   const [result, setResult] = useState<VerifyDocumentResultDto | null>(null);
 
   const shipmentsQuery = useQuery({
-    queryKey: ['shipments'],
-    queryFn: shipmentsApi.getAll,
+    queryKey: ['shipments', 1, 100],
+    queryFn: () => shipmentsApi.getAll(1, 100),
   });
 
-  const shipments = shipmentsQuery.data ?? [];
+  const shipments = shipmentsQuery.data?.items ?? [];
   const effectiveShipmentId =
     selectedShipmentId && shipments.some((s) => s.id === selectedShipmentId)
       ? selectedShipmentId

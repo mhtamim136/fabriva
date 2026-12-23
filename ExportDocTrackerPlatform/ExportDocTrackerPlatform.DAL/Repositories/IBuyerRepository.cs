@@ -5,6 +5,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
     public interface IBuyerRepository
     {
         Task<List<Buyer>> GetAllOrderedAsync();
+        Task<(List<Buyer> Items, int TotalCount)> GetPagedOrderedAsync(int page, int pageSize);
         Task<Buyer?> GetByIdAsync(Guid id, bool asNoTracking = true);
         Task<Guid?> GetBuyerIdByUserIdAsync(Guid userId);
         Task<bool> IsUserLinkedToAnotherBuyerAsync(Guid userId, Guid? excludeBuyerId = null);

@@ -9,6 +9,7 @@ import type {
   DocumentType,
   ExportOrderDto,
   OrderStatus,
+  PagedResultDto,
   ShipmentDto,
   ShipmentHistoryDto,
   UserDto,
@@ -49,7 +50,8 @@ export const authApi = {
 };
 
 export const usersApi = {
-  getAll: () => apiRequest<UserDto[]>('/api/users'),
+  getAll: (page = 1, pageSize = 20) =>
+    apiRequest<PagedResultDto<UserDto>>(`/api/users?page=${page}&pageSize=${pageSize}`),
   getById: (id: string) => apiRequest<UserDto>(`/api/users/${id}`),
   getProfile: (id: string) => apiRequest<UserProfileDto>(`/api/users/${id}/profile`),
   updateProfile: (
@@ -76,7 +78,8 @@ export const usersApi = {
 };
 
 export const shipmentsApi = {
-  getAll: () => apiRequest<ShipmentDto[]>('/api/shipments'),
+  getAll: (page = 1, pageSize = 20) =>
+    apiRequest<PagedResultDto<ShipmentDto>>(`/api/shipments?page=${page}&pageSize=${pageSize}`),
   getById: (id: string) => apiRequest<ShipmentDto>(`/api/shipments/${id}`),
   create: (payload: {
     shipment_number: string;
@@ -119,7 +122,8 @@ export const shipmentsApi = {
 };
 
 export const buyersApi = {
-  getAll: () => apiRequest<BuyerDto[]>('/api/buyers'),
+  getAll: (page = 1, pageSize = 20) =>
+    apiRequest<PagedResultDto<BuyerDto>>(`/api/buyers?page=${page}&pageSize=${pageSize}`),
   getById: (id: string) => apiRequest<BuyerDto>(`/api/buyers/${id}`),
   create: (payload: {
     user_id: string | null;
@@ -150,12 +154,14 @@ export const buyersApi = {
 };
 
 export const banksApi = {
-  getAll: () => apiRequest<BankDto[]>('/api/banks'),
+  getAll: (page = 1, pageSize = 20) =>
+    apiRequest<PagedResultDto<BankDto>>(`/api/banks?page=${page}&pageSize=${pageSize}`),
   getById: (id: string) => apiRequest<BankDto>(`/api/banks/${id}`),
 };
 
 export const ordersApi = {
-  getAll: () => apiRequest<ExportOrderDto[]>('/api/export-orders'),
+  getAll: (page = 1, pageSize = 20) =>
+    apiRequest<PagedResultDto<ExportOrderDto>>(`/api/export-orders?page=${page}&pageSize=${pageSize}`),
   getById: (id: string) => apiRequest<ExportOrderDto>(`/api/export-orders/${id}`),
   create: (payload: {
     order_number: string;
@@ -194,7 +200,8 @@ export const documentsApi = {
     apiRequest<DocumentDto[]>(`/api/shipments/${shipmentId}/documents`),
   getById: (id: string) => apiRequest<DocumentDto>(`/api/documents/${id}`),
   fileUrl: (id: string) => `/api/documents/${id}/file`,
-  getReviewQueue: () => apiRequest<DocumentDto[]>('/api/documents/review-queue'),
+  getReviewQueue: (page = 1, pageSize = 20) =>
+    apiRequest<PagedResultDto<DocumentDto>>(`/api/documents/review-queue?page=${page}&pageSize=${pageSize}`),
   anchorLc: (
     shipmentId: string,
     payload: {

@@ -1,4 +1,5 @@
 using AutoMapper;
+using ExportDocTrackerPlatform.BLL.DTOs;
 using ExportDocTrackerPlatform.BLL.DTOs.Orders;
 using ExportDocTrackerPlatform.DAL.Data;
 using ExportDocTrackerPlatform.DAL.Model;
@@ -133,12 +134,13 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return ServiceResult<ExportOrderDto>.Success(_mapper.Map<ExportOrderDto>(order), ServiceStatusCodes.Created, "Export order created successfully.");
         }
 
-        public async Task<ServiceResult<List<ExportOrderDto>>> GetAllAsync()
+        public async Task<ServiceResult<PagedResultDto<ExportOrderDto>>> GetAllAsync(int page = 1, int pageSize = 20)
         {
+            var (p, ps) = PaginationHelper.Normalize(page, pageSize);
             var currentUser = await _currentUserService.GetCurrentUserAsync();
             if (currentUser == null)
             {
-                return ServiceResult<List<ExportOrderDto>>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
+                return ServiceResult<PagedResultDto<ExportOrderDto>>.Fail(ServiceStatusCodes.Unauthorized, "Unauthorized.");
             }
 
             Guid? buyerFilter = null;
@@ -149,7 +151,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 var linkedBuyerId = await _buyerAccessService.GetLinkedBuyerIdAsync();
                 if (!linkedBuyerId.HasValue)
                 {
-                    return ServiceResult<List<ExportOrderDto>>.Success(new List<ExportOrderDto>());
+                    return ServiceResult<PagedResultDto<ExportOrderDto>>.Success(PaginationHelper.Create(new List<ExportOrderDto>(), p, ps, 0));
                 }
 
                 buyerFilter = linkedBuyerId.Value;
@@ -163,14 +165,15 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 var linkedBankId = await _buyerAccessService.GetLinkedBankIdAsync();
                 if (!linkedBankId.HasValue)
                 {
-                    return ServiceResult<List<ExportOrderDto>>.Success(new List<ExportOrderDto>());
+                    return ServiceResult<PagedResultDto<ExportOrderDto>>.Success(PaginationHelper.Create(new List<ExportOrderDto>(), p, ps, 0));
                 }
 
                 bankFilter = linkedBankId.Value;
             }
 
-            var orders = await _exportOrderRepository.GetOrdersWithBuyerAsync(buyerFilter, exporterFilter, bankFilter);
-            return ServiceResult<List<ExportOrderDto>>.Success(_mapper.Map<List<ExportOrderDto>>(orders));
+            var (orders, totalCount) = await _exportOrderRepository.GetPagedOrdersWithBuyerAsync(p, ps, buyerFilter, exporterFilter, bankFilter);
+            var dtos = _mapper.Map<List<ExportOrderDto>>(orders);
+            return ServiceResult<PagedResultDto<ExportOrderDto>>.Success(PaginationHelper.Create(dtos, p, ps, totalCount));
         }
 
         public async Task<ServiceResult<ExportOrderDto>> GetByIdAsync(Guid id)

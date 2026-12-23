@@ -5,6 +5,7 @@ import { ApiError } from '../api/client';
 import { buyersApi, banksApi, ordersApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/ToastProvider';
+import { PaginationBar } from '../components/PaginationBar';
 import {
   Button,
   Card,
@@ -33,6 +34,8 @@ export function OrdersPage() {
   const canMutate = user?.role === 'Exporter' || user?.role === 'Admin';
 
   const [statusFilter, setStatusFilter] = useState<'All' | OrderStatus>('All');
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ExportOrderDto | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -48,22 +51,26 @@ export function OrdersPage() {
   const [orderDate, setOrderDate] = useState('');
   const [editStatus, setEditStatus] = useState<OrderStatus>('Pending');
 
-  const { data: orders = [], isLoading } = useQuery({
-    queryKey: ['orders'],
-    queryFn: ordersApi.getAll,
+  const { data: pagedOrders, isLoading } = useQuery({
+    queryKey: ['orders', page, pageSize],
+    queryFn: () => ordersApi.getAll(page, pageSize),
   });
 
-  const { data: buyers = [] } = useQuery({
-    queryKey: ['buyers'],
-    queryFn: buyersApi.getAll,
+  const { data: pagedBuyers } = useQuery({
+    queryKey: ['buyers', 1, 100],
+    queryFn: () => buyersApi.getAll(1, 100),
     enabled: canMutate,
   });
 
-  const { data: banks = [] } = useQuery({
-    queryKey: ['banks'],
-    queryFn: banksApi.getAll,
+  const { data: pagedBanks } = useQuery({
+    queryKey: ['banks', 1, 100],
+    queryFn: () => banksApi.getAll(1, 100),
     enabled: canMutate,
   });
+
+  const orders = pagedOrders?.items ?? [];
+  const buyers = pagedBuyers?.items ?? [];
+  const banks = pagedBanks?.items ?? [];
 
   const domesticBanks = banks.filter((b) => b.bank_type === 'AdvisingDomestic');
 
@@ -278,6 +285,13 @@ export function OrdersPage() {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={pagedOrders?.page ?? page}
+          pageSize={pagedOrders?.pageSize ?? pageSize}
+          totalCount={pagedOrders?.totalCount ?? 0}
+          totalPages={pagedOrders?.totalPages ?? 0}
+          onPageChange={setPage}
+        />
       </Card>
 
       <Modal
