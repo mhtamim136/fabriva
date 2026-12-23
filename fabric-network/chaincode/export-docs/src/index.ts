@@ -41,7 +41,7 @@ const PRE_LOADING_DOCS = ['LC', 'CommercialInvoice', 'PackingList'];
 const ALL_REQUIRED_DOCS = ['LC', 'CommercialInvoice', 'PackingList', 'BillOfLading', 'CertificateOfOrigin'];
 const BANK_ATTESTED_DOCS = ['LC', 'CommercialInvoice', 'PackingList'];
 
-@Info({ title: 'ExportDocsContract', description: 'Role-enforced private ledger contract with state-machine and document attestation gates (v3.0)' })
+@Info({ title: 'ExportDocsContract', description: 'Role-enforced private ledger contract with immutable document hashes, state-machine and attestation gates (v5.0)' })
 export class ExportDocsContract extends Contract {
     private getTxIsoTimestamp(ctx: Context): string {
         const ts = ctx.stub.getTxTimestamp();
@@ -127,6 +127,18 @@ export class ExportDocsContract extends Contract {
         const existingBytes = await ctx.stub.getState(key);
         if (existingBytes && existingBytes.length > 0) {
             const existing = JSON.parse(existingBytes.toString()) as DocumentLedgerRecord;
+            const normalizedExistingDataHash = existing.dataHash || null;
+            const normalizedIncomingDataHash = dataHash || null;
+            if (
+                existing.shipmentId !== shipmentId
+                || existing.documentType !== documentType
+                || existing.hash !== hash
+                || normalizedExistingDataHash !== normalizedIncomingDataHash
+            ) {
+                throw new Error(
+                    `Chaincode integrity conflict for RegisterDocument(${documentId}): existing record hash/metadata does not match incoming payload.`
+                );
+            }
             return JSON.stringify({
                 documentId: existing.documentId,
                 status: existing.status,
@@ -178,6 +190,30 @@ export class ExportDocsContract extends Contract {
         anchoredBy: string
     ): Promise<string> {
         const identity = this.assertRoleIdentity(ctx, 'Org2MSP', ['bank'], 'AnchorLC');
+        const key = `doc:${documentId}`;
+        const existingBytes = await ctx.stub.getState(key);
+        if (existingBytes && existingBytes.length > 0) {
+            const existing = JSON.parse(existingBytes.toString()) as DocumentLedgerRecord;
+            const normalizedExistingDataHash = existing.dataHash || null;
+            const normalizedIncomingDataHash = dataHash || null;
+            if (
+                existing.shipmentId === shipmentId
+                && existing.documentType === 'LC'
+                && existing.hash === fileHash
+                && normalizedExistingDataHash === normalizedIncomingDataHash
+            ) {
+                return JSON.stringify({
+                    documentId: existing.documentId,
+                    status: existing.status,
+                    txId: ctx.stub.getTxID()
+                });
+            }
+
+            throw new Error(
+                `Chaincode integrity conflict for AnchorLC(${documentId}): documentId already exists and cannot be overwritten. Use a new documentId and SupersedeDocument.`
+            );
+        }
+
         const now = this.getTxIsoTimestamp(ctx);
 
         const record: DocumentLedgerRecord = {

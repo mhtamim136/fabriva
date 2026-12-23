@@ -35,9 +35,9 @@ namespace ExportDocTrackerPlatform.Controllers
 
         [HttpGet]
         [SessionAuthorizer(UserRole.Exporter, UserRole.Buyer, UserRole.Bank, UserRole.Admin)]
-        public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+        public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string? search = null, [FromQuery] OrderStatus? status = null)
         {
-            var result = await _exportOrderService.GetAllAsync(page, pageSize);
+            var result = await _exportOrderService.GetAllAsync(page, pageSize, search, status);
             if (!result.IsSuccess)
             {
                 return StatusCode(result.StatusCode, new { message = result.Message });

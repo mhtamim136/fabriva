@@ -23,4 +23,8 @@
     <ProjectReference Include="..\ExportDocTrackerPlatform.BLL\ExportDocTrackerPlatform.BLL.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="..\..\reference-data\comtrade_unit_prices.json" Link="reference-data\comtrade_unit_prices.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,212 @@
+{
+  "source": "UN Comtrade Database (Public Preview API v1, mirror imports from Bangladesh partnerCode=50)",
+  "api_url": "https://comtradeapi.un.org/public/v1/preview/C/A/HS",
+  "year": 2023,
+  "license": "UN Comtrade Terms of Use \u2014 free for analytical/academic use with attribution; commercial bulk redistribution requires UN consent (https://comtradeplus.un.org/).",
+  "fetched_at_utc": "2026-12-23T16:21:47Z",
+  "thresholds": {
+    "min_ratio_vs_avg": 0.4,
+    "max_ratio_vs_avg": 3.0,
+    "note": "Flags CommercialInvoice as needing manual review (never blocks upload) when unit price is <40% or >300% of the UN Comtrade HS+destination annual average."
+  },
+  "entries": [
+    {
+      "hs_code": "610510",
+      "destination_country": "Sweden",
+      "reporter_code": 752,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 10997476.07,
+      "quantity_pcs": 2198778,
+      "avg_unit_price_usd": 5.0016,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "610910",
+      "destination_country": "Sweden",
+      "reporter_code": 752,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 90854882.54,
+      "quantity_pcs": 37101290,
+      "avg_unit_price_usd": 2.4488,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "620342",
+      "destination_country": "Sweden",
+      "reporter_code": 752,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 45308074.57,
+      "quantity_pcs": 5907061,
+      "avg_unit_price_usd": 7.6702,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "610510",
+      "destination_country": "Germany",
+      "reporter_code": 276,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 241173779.9,
+      "quantity_pcs": 40339666,
+      "avg_unit_price_usd": 5.9786,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "610910",
+      "destination_country": "Germany",
+      "reporter_code": 276,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 1330609551.97,
+      "quantity_pcs": 457750654,
+      "avg_unit_price_usd": 2.9068,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "620342",
+      "destination_country": "Germany",
+      "reporter_code": 276,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 970260131.4,
+      "quantity_pcs": 100359402,
+      "avg_unit_price_usd": 9.6679,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "610510",
+      "destination_country": "United Kingdom",
+      "reporter_code": 826,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 97822743.91,
+      "quantity_pcs": 23654446,
+      "avg_unit_price_usd": 4.1355,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "610910",
+      "destination_country": "United Kingdom",
+      "reporter_code": 826,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 588603332.49,
+      "quantity_pcs": 234944426,
+      "avg_unit_price_usd": 2.5053,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "620342",
+      "destination_country": "United Kingdom",
+      "reporter_code": 826,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 295672086.6,
+      "quantity_pcs": 38389785,
+      "avg_unit_price_usd": 7.7018,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "610510",
+      "destination_country": "United States",
+      "reporter_code": 842,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 133620825.0,
+      "quantity_pcs": 32115432,
+      "avg_unit_price_usd": 4.1606,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "610910",
+      "destination_country": "United States",
+      "reporter_code": 842,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 417299177.0,
+      "quantity_pcs": 235800864,
+      "avg_unit_price_usd": 1.7697,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "620342",
+      "destination_country": "United States",
+      "reporter_code": 842,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 1493260837.0,
+      "quantity_pcs": 233052480,
+      "avg_unit_price_usd": 6.4074,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "610510",
+      "destination_country": "France",
+      "reporter_code": 251,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 119665455.09,
+      "quantity_pcs": 32367003,
+      "avg_unit_price_usd": 3.6971,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "610910",
+      "destination_country": "France",
+      "reporter_code": 251,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 621004940.15,
+      "quantity_pcs": 250781719,
+      "avg_unit_price_usd": 2.4763,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "620342",
+      "destination_country": "France",
+      "reporter_code": 251,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 442555590.84,
+      "quantity_pcs": 52935540,
+      "avg_unit_price_usd": 8.3603,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "610510",
+      "destination_country": "Netherlands",
+      "reporter_code": 528,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 26838224.89,
+      "quantity_pcs": 4813826,
+      "avg_unit_price_usd": 5.5752,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "610910",
+      "destination_country": "Netherlands",
+      "reporter_code": 528,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 204825841.1,
+      "quantity_pcs": 76704974,
+      "avg_unit_price_usd": 2.6703,
+      "basis": "CIF_MirrorImport_PerPiece"
+    },
+    {
+      "hs_code": "620342",
+      "destination_country": "Netherlands",
+      "reporter_code": 528,
+      "partner_code": 50,
+      "year": 2023,
+      "trade_value_usd": 155716558.64,
+      "quantity_pcs": 17814388,
+      "avg_unit_price_usd": 8.7411,
+      "basis": "CIF_MirrorImport_PerPiece"
+    }
+  ]
+}

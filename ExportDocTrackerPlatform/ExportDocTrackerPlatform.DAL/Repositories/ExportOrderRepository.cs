@@ -18,15 +18,15 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             return await BuildOrdersQuery(buyerIdFilter, exporterUserIdFilter, advisingBankIdFilter).ToListAsync();
         }
 
-        public async Task<(List<ExportOrder> Items, int TotalCount)> GetPagedOrdersWithBuyerAsync(int page, int pageSize, Guid? buyerIdFilter = null, Guid? exporterUserIdFilter = null, Guid? advisingBankIdFilter = null)
+        public async Task<(List<ExportOrder> Items, int TotalCount)> GetPagedOrdersWithBuyerAsync(int page, int pageSize, Guid? buyerIdFilter = null, Guid? exporterUserIdFilter = null, Guid? advisingBankIdFilter = null, string? search = null, OrderStatus? status = null)
         {
-            var query = BuildOrdersQuery(buyerIdFilter, exporterUserIdFilter, advisingBankIdFilter);
+            var query = BuildOrdersQuery(buyerIdFilter, exporterUserIdFilter, advisingBankIdFilter, search, status);
             var totalCount = await query.CountAsync();
             var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
             return (items, totalCount);
         }
 
-        private IQueryable<ExportOrder> BuildOrdersQuery(Guid? buyerIdFilter, Guid? exporterUserIdFilter, Guid? advisingBankIdFilter)
+        private IQueryable<ExportOrder> BuildOrdersQuery(Guid? buyerIdFilter, Guid? exporterUserIdFilter, Guid? advisingBankIdFilter, string? search = null, OrderStatus? status = null)
         {
             IQueryable<ExportOrder> query = _context.ExportOrders
                 .AsNoTracking()
@@ -44,6 +44,18 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             if (advisingBankIdFilter.HasValue)
             {
                 query = query.Where(o => o.advising_bank_id == advisingBankIdFilter.Value);
+            }
+            if (status.HasValue)
+            {
+                query = query.Where(o => o.status == status.Value);
+            }
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim().ToLower();
+                query = query.Where(o =>
+                    o.order_number.ToLower().Contains(term)
+                    || o.product_description.ToLower().Contains(term)
+                    || (o.Buyer != null && o.Buyer.name.ToLower().Contains(term)));
             }
 
             return query

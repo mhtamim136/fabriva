@@ -123,7 +123,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return ServiceResult<ShipmentDto>.Success(_mapper.Map<ShipmentDto>(shipment), ServiceStatusCodes.Created, "Shipment and 5-document checklist created successfully.");
         }
 
-        public async Task<ServiceResult<PagedResultDto<ShipmentDto>>> GetAllAsync(int page = 1, int pageSize = 20)
+        public async Task<ServiceResult<PagedResultDto<ShipmentDto>>> GetAllAsync(int page = 1, int pageSize = 20, string? search = null, ShipmentStatus? status = null)
         {
             var (p, ps) = PaginationHelper.Normalize(page, pageSize);
             var currentUser = await _currentUserService.GetCurrentUserAsync();
@@ -160,7 +160,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 bankFilter = linkedBankId.Value;
             }
 
-            var (shipments, totalCount) = await _shipmentRepository.GetPagedShipmentsWithOrderAndChecklistAsync(p, ps, buyerFilter, exporterFilter, bankFilter);
+            var (shipments, totalCount) = await _shipmentRepository.GetPagedShipmentsWithOrderAndChecklistAsync(p, ps, buyerFilter, exporterFilter, bankFilter, search, status);
             var dtos = _mapper.Map<List<ShipmentDto>>(shipments);
             return ServiceResult<PagedResultDto<ShipmentDto>>.Success(PaginationHelper.Create(dtos, p, ps, totalCount));
         }

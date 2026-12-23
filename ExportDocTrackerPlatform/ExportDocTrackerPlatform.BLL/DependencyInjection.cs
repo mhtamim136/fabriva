@@ -24,6 +24,8 @@ namespace ExportDocTrackerPlatform.BLL
             services.AddScoped<IExportOrderService, ExportOrderService>();
             services.AddScoped<IDocumentService, DocumentService>();
             services.AddScoped<IDocumentContentValidator, DocumentContentValidator>();
+            services.AddSingleton<IReferencePriceAnomalyService, ReferencePriceAnomalyService>();
+            services.AddScoped<IDashboardService, DashboardService>();
             services.AddScoped<ILedgerOutboxService, LedgerOutboxService>();
             services.AddScoped<ISystemHealthService, SystemHealthService>();
 

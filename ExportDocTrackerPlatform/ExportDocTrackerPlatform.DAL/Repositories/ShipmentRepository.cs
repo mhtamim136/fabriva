@@ -18,15 +18,15 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             return await BuildShipmentsQuery(buyerIdFilter, exporterUserIdFilter, advisingBankIdFilter).ToListAsync();
         }
 
-        public async Task<(List<Shipment> Items, int TotalCount)> GetPagedShipmentsWithOrderAndChecklistAsync(int page, int pageSize, Guid? buyerIdFilter = null, Guid? exporterUserIdFilter = null, Guid? advisingBankIdFilter = null)
+        public async Task<(List<Shipment> Items, int TotalCount)> GetPagedShipmentsWithOrderAndChecklistAsync(int page, int pageSize, Guid? buyerIdFilter = null, Guid? exporterUserIdFilter = null, Guid? advisingBankIdFilter = null, string? search = null, ShipmentStatus? status = null)
         {
-            var query = BuildShipmentsQuery(buyerIdFilter, exporterUserIdFilter, advisingBankIdFilter);
+            var query = BuildShipmentsQuery(buyerIdFilter, exporterUserIdFilter, advisingBankIdFilter, search, status);
             var totalCount = await query.CountAsync();
             var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
             return (items, totalCount);
         }
 
-        private IQueryable<Shipment> BuildShipmentsQuery(Guid? buyerIdFilter, Guid? exporterUserIdFilter, Guid? advisingBankIdFilter)
+        private IQueryable<Shipment> BuildShipmentsQuery(Guid? buyerIdFilter, Guid? exporterUserIdFilter, Guid? advisingBankIdFilter, string? search = null, ShipmentStatus? status = null)
         {
             IQueryable<Shipment> query = _context.Shipments
                 .AsNoTracking()
@@ -46,6 +46,19 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             {
                 query = query.Where(s => s.ExportOrder != null && s.ExportOrder.advising_bank_id == advisingBankIdFilter.Value);
             }
+            if (status.HasValue)
+            {
+                query = query.Where(s => s.status == status.Value);
+            }
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim().ToLower();
+                query = query.Where(s =>
+                    s.shipment_number.ToLower().Contains(term)
+                    || (s.ExportOrder != null && s.ExportOrder.order_number.ToLower().Contains(term))
+                    || (s.bl_number != null && s.bl_number.ToLower().Contains(term))
+                    || (s.vessel != null && s.vessel.ToLower().Contains(term)));
+            }
 
             return query.OrderBy(s => s.shipment_number);
         }
@@ -59,6 +72,8 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             IQueryable<Shipment> query = _context.Shipments
                 .Include(s => s.ExportOrder)
                     .ThenInclude(o => o!.AdvisingBank)
+                .Include(s => s.ExportOrder)
+                    .ThenInclude(o => o!.Buyer)
                 .Include(s => s.ShipmentDocuments);
 
             if (includeActiveDocs)
@@ -108,14 +123,42 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
 
         public async Task<decimal> GetTotalAmountForOrderAsync(Guid exportOrderId, Guid? excludeShipmentId = null)
         {
-            var amounts = await _context.Shipments
+            var rows = await _context.Shipments
                 .AsNoTracking()
                 .Where(s => s.export_order_id == exportOrderId
                     && (!excludeShipmentId.HasValue || s.id != excludeShipmentId.Value))
-                .Select(s => s.shipment_amount ?? s.lc_amount ?? 0m)
+                .Select(s => new
+                {
+                    s.shipment_amount,
+                    s.lc_amount,
+                    s.lc_number,
+                    s.status,
+                    HasAttestedCi = s.Documents.Any(d =>
+                        !d.is_replaced && d.document_type == DocumentType.CommercialInvoice && d.attest_status == AttestStatus.Attested)
+                })
                 .ToListAsync();
 
-            return amounts.Sum();
+            var total = 0m;
+            var countedUnallocatedLcNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var s in rows)
+            {
+                if (s.shipment_amount.HasValue)
+                {
+                    total += s.shipment_amount.Value;
+                }
+                else if (s.lc_amount.HasValue && (s.HasAttestedCi || s.status >= ShipmentStatus.Dispatched))
+                {
+                    // Avoid double-counting a shared LC ceiling across multiple shipments on the same LC number.
+                    var lcKey = string.IsNullOrWhiteSpace(s.lc_number) ? null : s.lc_number.Trim();
+                    if (lcKey == null || countedUnallocatedLcNumbers.Add(lcKey))
+                    {
+                        total += s.lc_amount.Value;
+                    }
+                }
+            }
+
+            return total;
         }
 
         public async Task AddAsync(Shipment shipment)

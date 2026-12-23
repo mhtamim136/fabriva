@@ -24,6 +24,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
         private readonly ILedgerOutboxService _outboxService;
         private readonly IPdfTextExtractor _pdfTextExtractor;
         private readonly IDocumentContentValidator _contentValidator;
+        private readonly IReferencePriceAnomalyService _priceAnomalyService;
 
         public DocumentService(
             IDocumentRepository documentRepository,
@@ -36,7 +37,8 @@ namespace ExportDocTrackerPlatform.BLL.Services
             IDocumentStorageService documentStorageService,
             ILedgerOutboxService outboxService,
             IPdfTextExtractor pdfTextExtractor,
-            IDocumentContentValidator contentValidator)
+            IDocumentContentValidator contentValidator,
+            IReferencePriceAnomalyService priceAnomalyService)
         {
             _documentRepository = documentRepository;
             _shipmentRepository = shipmentRepository;
@@ -49,6 +51,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             _outboxService = outboxService;
             _pdfTextExtractor = pdfTextExtractor;
             _contentValidator = contentValidator;
+            _priceAnomalyService = priceAnomalyService;
         }
 
         public async Task<ServiceResult<DocumentDto>> UploadAsync(Guid shipmentId, UploadDocumentDto dto, string? rawDocumentType)
@@ -177,6 +180,22 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 allDiscrepancies.Add(contentCheck.ErrorMessage);
             }
             allDiscrepancies.AddRange(crossDocMismatches);
+
+            if (docType == DocumentType.CommercialInvoice)
+            {
+                var invoiceTotal = DocumentContentValidator.TryExtractLabeledTotal(extractedText, out var parsedTotal)
+                    ? parsedTotal
+                    : (shipment.shipment_amount ?? shipment.lc_amount ?? shipment.ExportOrder?.total_amount);
+                var priceAnomaly = _priceAnomalyService.CheckInvoiceAnomaly(
+                    extractedText,
+                    shipment.ExportOrder?.Buyer?.country,
+                    invoiceTotal,
+                    metrics.QuantityPcs ?? shipment.ExportOrder?.quantity);
+                if (!string.IsNullOrWhiteSpace(priceAnomaly))
+                {
+                    allDiscrepancies.Add(priceAnomaly);
+                }
+            }
 
             if (allDiscrepancies.Count > 0)
             {

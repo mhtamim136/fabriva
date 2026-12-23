@@ -138,7 +138,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return ServiceResult<ExportOrderDto>.Success(_mapper.Map<ExportOrderDto>(order), ServiceStatusCodes.Created, "Export order created successfully.");
         }
 
-        public async Task<ServiceResult<PagedResultDto<ExportOrderDto>>> GetAllAsync(int page = 1, int pageSize = 20)
+        public async Task<ServiceResult<PagedResultDto<ExportOrderDto>>> GetAllAsync(int page = 1, int pageSize = 20, string? search = null, OrderStatus? status = null)
         {
             var (p, ps) = PaginationHelper.Normalize(page, pageSize);
             var currentUser = await _currentUserService.GetCurrentUserAsync();
@@ -175,7 +175,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 bankFilter = linkedBankId.Value;
             }
 
-            var (orders, totalCount) = await _exportOrderRepository.GetPagedOrdersWithBuyerAsync(p, ps, buyerFilter, exporterFilter, bankFilter);
+            var (orders, totalCount) = await _exportOrderRepository.GetPagedOrdersWithBuyerAsync(p, ps, buyerFilter, exporterFilter, bankFilter, search, status);
             var dtos = _mapper.Map<List<ExportOrderDto>>(orders);
             return ServiceResult<PagedResultDto<ExportOrderDto>>.Success(PaginationHelper.Create(dtos, p, ps, totalCount));
         }
