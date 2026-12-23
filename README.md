@@ -30,7 +30,8 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 * **Bank-Anchored Structured LC & Role Split:** Assigned advising **Bank** anchors structured LC terms (`data_hash` via RFC 8785 canonical JSON) + PDF (`POST /api/shipments/{id}/lc`), signs `LC` supersede transactions, and verifies `Commercial Invoice` / `Packing List`; **Port Authority (`Admin`)** verifies `Bill of Lading` & `Certificate of Origin` (Carrier/Chamber direct issuance planned for Phase 2).
 * **Pre-Check vs Attestation, LC Cap & Waiver Flow:** Invoice pre-checks enforce exact labeled `Total` extraction, strict numeric boundaries (preventing `50,000` matching `50,000,000.00`), non-partial LC rules, and cumulative partial shipment caps against the LC/order amount. `shipment_amount` locks once `Commercial Invoice` is attested (`409`). Mismatches log `precheck_status = Failed` + `discrepancy_summary` (`201`) for `/api/documents/review-queue` and **Buyer waiver** (`POST /api/documents/{id}/waive`); `SystemDataMatched` never opens a gate automatically.
 * **Honest Verification & Recoverable Ordered Outbox:** `Verify` distinguishes `VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, and `Superseded`. SQL mutations + ordered `LedgerOutbox` events (`sequence_number` + `aggregate_id`) commit in one transaction, with `GET /api/admin/outbox/failed`, `POST /api/admin/outbox/{id}/retry`, and `failedOutboxCount` alerting in `/api/health`.
-* **Hardened Security & Custodial Gateway Transparency:** Admin-only bank & buyer-user linking, strict `Exporter`/`Bank`/`Buyer` ownership isolation, state-locking after attestation (`409`), built-in login rate limiting (`429`), and `X-Gateway-Key` timing-safe auth on `fabric-gateway`. Note: the single-host Node.js gateway holds all 4 demo keys as a **custodial gateway**—production multi-org deployments should run separate peer/gateway/HSM instances per organization.
+* **Hardened Security & Custodial Gateway Transparency:** Admin-only bank & buyer-user linking, strict `Exporter`/`Bank`/`Buyer` ownership isolation, state-locking after attestation (`409`), `RowVersion` optimistic concurrency (`400`/`409`), account lockout (`423` after 5 failed attempts for 15 min), optional TOTP 2FA (`IDataProtectionProvider`-encrypted), `ForwardedHeaders` real-IP login rate limiting (`429`), optional `Https:Enabled` redirect/HSTS/secure-cookie mode, paginated list endpoints, and `X-Gateway-Key` timing-safe auth on `fabric-gateway`. Note: the single-host Node.js gateway holds all 4 demo keys as a **custodial gateway**—production multi-org deployments should run separate peer/gateway/HSM instances per organization.
+* **Cross-Document Reconciliation & Open-Source OCR Fallback:** `CommercialInvoice`, `PackingList`, and `BillOfLading` automatically extract and cross-check quantity (`pcs`), cartons, net weight, and gross weight (only comparing fields present on both documents so B/L without net weight does not false-flag). Mismatches log `precheck_status = Failed` without blocking upload (`201`). Scanned image PDFs fall back to NuGet `PDFtoImage` + `Tesseract` (`tessdata_fast` `eng.traineddata`), flagging `NeedsReview` if unreadable.
 
 ---
 
@@ -54,11 +55,13 @@ Every shipment automatically initializes a mandatory **5-document compliance che
 
 | Path | Description |
 | :--- | :--- |
-| `ExportDocTrackerPlatform/` | Strict 3-Tier `.NET 10` Web API solution (`API`, `BLL`, `DAL`, `Tests`), `43` API endpoints (`+ /health`), `10` entities, `7` EF Core migrations, `10` xUnit unit tests |
+| `ExportDocTrackerPlatform/` | Strict 3-Tier `.NET 10` Web API solution (`API`, `BLL`, `DAL`, `Tests`), `46` API endpoints (`+ /health` alias), `10` entities, `8` EF Core migrations, `18` xUnit unit tests (incl. OCR integration) |
 | `frontend/` | React + TypeScript + Vite + Tailwind CSS v4 web application (`http://localhost:5173`) |
 | `fabric-network/` | Hyperledger Fabric `test-network` (`exportchannel`), TypeScript chaincode `v4.0` (`chaincode/export-docs`), and `scripts/issue-role-certs.ps1` |
 | `fabric-gateway/` | Authenticated custodial Node.js Express Gateway (`X-Gateway-Key`) using role-attributed `Org1MSP` (`exporter`/`admin`) & `Org2MSP` (`bank`/`buyer`) certs |
-| `postman/` | Runnable Postman collection (`8` folders, `58` items / `75` Newman requests / `67` assertions) with negative security & compliance tests |
+| `postman/` | Runnable Postman collection (`9` folders, `70` items / `87` Newman requests / `78` assertions) with negative security & compliance tests |
+| `scripts/` | Automated database backup (`backup-db.ps1`) and `/api/health` monitoring + optional webhook alert scripts (`health-monitor.ps1` / `.sh`) |
+| `.github/workflows/ci.yml` | GitHub Actions CI (`dotnet build` + `dotnet test`, `frontend` build, ephemeral SQL Server + Newman offline contract suite) |
 | `docker-compose.deploy.yml` | Self-hosted container stack (`frontend` Nginx + `api` + `s3` RustFS + optional `fabric` profile `fabric-gateway`) |
 | `docs/` | Project report & API documentation ([Notion](https://app.notion.com/p/FABRIVA-Project-Report-API-Documentation-1ce27674c90d83238132818d93e950f8?source=copy_link) • [PDF](docs/FABRIVA__Project_Report__API_Documentation.pdf)) |
 
@@ -98,15 +101,14 @@ node dist/index.js
 
 > Configure matching `Ledger:ApiKey` in `appsettings.Development.json` (gitignored) when running the API with gateway auth enabled. Note that `start-fabric-gateway.bat` runs `issue-role-certs.ps1` automatically on Windows if certs are missing.
 
-### Phase 2 Roadmap & Production Hardening Backlog
+### Phase 2 Roadmap & Deferred Production Backlog
 
 * Direct **Carrier** API / MSP node issuance of electronic Bills of Lading (eBL) and **Chamber of Commerce** direct issuance of Certificates of Origin.
-* Dedicated **Fabric CA** server & separate per-organization peer/gateway/HSM deployments (replacing the current single-host custodial gateway).
 * Live **SWIFT / ISO 20022** bank messaging integration (replacing the current `ManualSwiftAdvisoryService` boundary).
-* **ForwardedHeaders behind Nginx:** Configure ASP.NET Core `ForwardedHeadersMiddleware` before deploying behind reverse proxies so login rate limiting keys on real client IPs instead of the proxy address.
+* **Dedicated Multi-Org Peers & Fabric CA:** Separate peer, gateway, and HSM deployments per organization (replacing the current single-host custodial gateway).
 * **Distributed Sessions (Redis):** Replace in-memory session storage with Redis so API restarts/scaling do not log out active users.
-* **Optimistic Concurrency (`RowVersion`):** Add concurrency tokens on mutable records to prevent lost updates during simultaneous edits.
-* **Full Production Baseline:** HTTPS/TLS termination, 2FA, account lockout policy, secret manager (Vault/KMS), PDF antivirus scanning, automated encrypted database backups, centralized monitoring/alerting, and API list pagination.
+* **Secret Manager & PDF Antivirus Scanning:** Integrate Vault/KMS for production secrets and ClamAV/equivalent malware scanning on uploaded PDFs.
+* **Unusual-Price / Anomaly Detection:** Deferred until sufficient real historical trade pricing data exists.
 
 ### Unit Tests
 

@@ -158,9 +158,12 @@ namespace ExportDocTrackerPlatform.BLL.Services
             var otherShipmentsTotal = await _shipmentRepository.GetTotalAmountForOrderAsync(shipment.export_order_id, excludeShipmentId: shipment.id);
             var contentCheck = _contentValidator.Validate(docType, shipment, extractedText, otherShipmentsTotal);
             var metrics = _contentValidator.ExtractMetrics(docType, extractedText);
-
-            var existingShipmentDocs = await _documentRepository.GetByShipmentIdOrderedAsync(shipmentId);
-            var crossDocMismatches = _contentValidator.CompareCrossDocumentMetrics(docType, metrics, existingShipmentDocs);
+            List<string> crossDocMismatches = [];
+            if (docType is DocumentType.CommercialInvoice or DocumentType.PackingList or DocumentType.BillOfLading)
+            {
+                var existingShipmentDocs = await _documentRepository.GetByShipmentIdOrderedAsync(shipmentId);
+                crossDocMismatches = _contentValidator.CompareCrossDocumentMetrics(docType, metrics, existingShipmentDocs);
+            }
 
             PrecheckStatus precheckStatus;
             bool systemDataMatched;

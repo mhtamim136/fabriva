@@ -52,12 +52,13 @@ jobs:
           --health-retries 10
     env:
       ASPNETCORE_ENVIRONMENT: Production
-      ASPNETCORE_URLS: http://127.0.0.1:5000
+      ASPNETCORE_URLS: http://localhost:5000
       ConnectionStrings__DefaultConnection: "Server=127.0.0.1,1433;Database=FabrivaCi;User Id=sa;Password=FabrivaCi!StrongPass2026;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=True;"
       Database__AutoMigrate: "true"
       Seed__AllowDemoAccounts: "true"
       Ledger__Enabled: "false"
       Https__Enabled: "false"
+      RateLimit__LoginPermitPerMinute: "100"
       Storage__Provider: "Local"
     steps:
       - uses: actions/checkout@v4
@@ -85,8 +86,8 @@ jobs:
       - name: Run Newman offline-mode contract suite
         run: |
           newman run postman/Export_Tracker_API.postman_collection.json \
-            --working-dir postman \
-            --env-var "baseUrl=http://127.0.0.1:5000" \
+            --working-dir . \
+            --env-var "base_url=http://localhost:5000" \
             --env-var "expectLedgerOnline=false"
       - name: Dump API logs on failure
         if: failure()

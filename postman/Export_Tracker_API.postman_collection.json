@@ -85,6 +85,38 @@
     {
       "key": "doc_pl_old_id",
       "value": ""
+    },
+    {
+      "key": "created_buyer_rv",
+      "value": ""
+    },
+    {
+      "key": "demo_order_rv",
+      "value": ""
+    },
+    {
+      "key": "demo_shipment_rv",
+      "value": ""
+    },
+    {
+      "key": "doc_inv_rv",
+      "value": ""
+    },
+    {
+      "key": "doc_pl_rv",
+      "value": ""
+    },
+    {
+      "key": "doc_bl_rv",
+      "value": ""
+    },
+    {
+      "key": "doc_coo_rv",
+      "value": ""
+    },
+    {
+      "key": "lockout_email",
+      "value": ""
     }
   ],
   "item": [
@@ -302,11 +334,12 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Get users returns 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Returns array without passwords', () => {",
-                  "    const list = pm.response.json();",
-                  "    pm.expect(list).to.be.an('array');",
-                  "    pm.expect(list[0].password).to.be.undefined;",
+                  "pm.test('Get users returns 200 paged object without passwords', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const paged = pm.response.json();",
+                  "    pm.expect(paged).to.include.keys('items', 'page', 'pageSize', 'totalCount', 'totalPages');",
+                  "    pm.expect(paged.items).to.be.an('array');",
+                  "    pm.expect(paged.items[0].password).to.be.undefined;",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -437,7 +470,9 @@
               "script": {
                 "exec": [
                   "pm.test('Create buyer returns 201', () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set('created_buyer_id', pm.response.json().buyer.id);"
+                  "const b = pm.response.json().buyer;",
+                  "pm.collectionVariables.set('created_buyer_id', b.id);",
+                  "pm.collectionVariables.set('created_buyer_rv', b.row_version);"
                 ],
                 "type": "text/javascript"
               }
@@ -465,7 +500,12 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('List buyers returns 200', () => pm.response.to.have.status(200));"
+                  "pm.test('List buyers returns 200 paged envelope', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const paged = pm.response.json();",
+                  "    pm.expect(paged).to.include.keys('items', 'page', 'pageSize', 'totalCount', 'totalPages');",
+                  "    pm.expect(paged.items).to.be.an('array');",
+                  "});"
                 ],
                 "type": "text/javascript"
               }
@@ -501,7 +541,8 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Update buyer returns 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Update buyer returns 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('created_buyer_rv', pm.response.json().buyer.row_version);"
                 ],
                 "type": "text/javascript"
               }
@@ -517,7 +558,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"EuroStyle GmbH Updated\",\n  \"country\": \"Germany\",\n  \"email\": \"import@eurostyle.de\",\n  \"contact_person\": \"Lukas Weber Updated\"\n}"
+              "raw": "{\n  \"name\": \"EuroStyle GmbH Updated\",\n  \"country\": \"Germany\",\n  \"email\": \"import@eurostyle.de\",\n  \"contact_person\": \"Lukas Weber Updated\",\n  \"row_version\": \"{{created_buyer_rv}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": "{{base_url}}/api/buyers/{{created_buyer_id}}"
           }
@@ -535,7 +581,9 @@
               "script": {
                 "exec": [
                   "pm.test('Create order returns 201', () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set('demo_order_id', pm.response.json().order.id);"
+                  "const o = pm.response.json().order;",
+                  "pm.collectionVariables.set('demo_order_id', o.id);",
+                  "pm.collectionVariables.set('demo_order_rv', o.row_version);"
                 ],
                 "type": "text/javascript"
               }
@@ -563,7 +611,12 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('List orders returns 200', () => pm.response.to.have.status(200));"
+                  "pm.test('List orders returns 200 paged envelope', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const paged = pm.response.json();",
+                  "    pm.expect(paged).to.include.keys('items', 'page', 'pageSize', 'totalCount', 'totalPages');",
+                  "    pm.expect(paged.items).to.be.an('array');",
+                  "});"
                 ],
                 "type": "text/javascript"
               }
@@ -600,7 +653,9 @@
               "script": {
                 "exec": [
                   "pm.test('Update order returns 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Status transitioned to InProduction', () => pm.expect(pm.response.json().order.status).to.eql('InProduction'));"
+                  "const o = pm.response.json().order;",
+                  "pm.collectionVariables.set('demo_order_rv', o.row_version);",
+                  "pm.test('Status transitioned to InProduction', () => pm.expect(o.status).to.eql('InProduction'));"
                 ],
                 "type": "text/javascript"
               }
@@ -616,7 +671,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"product_description\": \"Men's Cotton Polo Shirts (In Production)\",\n  \"quantity\": 5000,\n  \"total_amount\": 35000.00,\n  \"status\": \"InProduction\"\n}"
+              "raw": "{\n  \"product_description\": \"Men's Cotton Polo Shirts (In Production)\",\n  \"quantity\": 5000,\n  \"total_amount\": 35000.0,\n  \"status\": \"InProduction\",\n  \"row_version\": \"{{demo_order_rv}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": "{{base_url}}/api/export-orders/{{demo_order_id}}"
           }
@@ -636,6 +696,7 @@
                   "pm.test('Create shipment returns 201', () => pm.response.to.have.status(201));",
                   "const shp = pm.response.json().shipment;",
                   "pm.collectionVariables.set('demo_shipment_id', shp.id);",
+                  "pm.collectionVariables.set('demo_shipment_rv', shp.row_version);",
                   "pm.test('Auto-created 5 checklist docs', () => pm.expect(shp.checklist.length).to.eql(5));"
                 ],
                 "type": "text/javascript"
@@ -664,7 +725,12 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('List shipments returns 200', () => pm.response.to.have.status(200));"
+                  "pm.test('List shipments returns 200 paged envelope', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const paged = pm.response.json();",
+                  "    pm.expect(paged).to.include.keys('items', 'page', 'pageSize', 'totalCount', 'totalPages');",
+                  "    pm.expect(paged.items).to.be.an('array');",
+                  "});"
                 ],
                 "type": "text/javascript"
               }
@@ -701,7 +767,8 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Update shipment returns 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Update shipment returns 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('demo_shipment_rv', pm.response.json().shipment.row_version);"
                 ],
                 "type": "text/javascript"
               }
@@ -717,7 +784,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"bl_number\": \"BL-PM-{{$timestamp}}-{{$randomInt}}\",\n  \"vessel\": \"MSC Bangladesh Express\",\n  \"port_of_loading\": \"Chattogram\",\n  \"port_of_discharge\": \"Gothenburg\",\n  \"etd\": \"2026-12-22T00:00:00Z\"\n}"
+              "raw": "{\n  \"bl_number\": \"BL-PM-{{$timestamp}}-{{$randomInt}}\",\n  \"vessel\": \"MSC Bangladesh Express\",\n  \"port_of_loading\": \"Chattogram\",\n  \"port_of_discharge\": \"Gothenburg\",\n  \"etd\": \"2026-12-22T00:00:00Z\",\n  \"row_version\": \"{{demo_shipment_rv}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": "{{base_url}}/api/shipments/{{demo_shipment_id}}"
           }
@@ -729,9 +801,11 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Get banks returns 200 with seeded banks', () => {",
+                  "pm.test('Get banks returns 200 paged envelope with seeded banks', () => {",
                   "    pm.response.to.have.status(200);",
-                  "    pm.expect(pm.response.json().length).to.be.at.least(2);",
+                  "    const paged = pm.response.json();",
+                  "    pm.expect(paged).to.include.keys('items', 'page', 'pageSize', 'totalCount', 'totalPages');",
+                  "    pm.expect(paged.items.length).to.be.at.least(2);",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -1160,8 +1234,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Upload CI returns 201\", () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set(\"doc_inv_id\", pm.response.json().document.id);"
+                  "pm.test('Upload CI returns 201', () => pm.response.to.have.status(201));",
+                  "const d = pm.response.json().document;",
+                  "pm.collectionVariables.set('doc_inv_id', d.id);",
+                  "pm.collectionVariables.set('doc_inv_rv', d.row_version);"
                 ]
               }
             }
@@ -1254,8 +1330,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Replace PL v2 returns 201\", () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set(\"doc_pl_id\", pm.response.json().document.id);"
+                  "pm.test('Replace PL v2 returns 201', () => pm.response.to.have.status(201));",
+                  "const d = pm.response.json().document;",
+                  "pm.collectionVariables.set('doc_pl_id', d.id);",
+                  "pm.collectionVariables.set('doc_pl_rv', d.row_version);"
                 ]
               }
             }
@@ -1343,8 +1421,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Upload BL returns 201\", () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set(\"doc_bl_id\", pm.response.json().document.id);"
+                  "pm.test('Upload BL returns 201', () => pm.response.to.have.status(201));",
+                  "const d = pm.response.json().document;",
+                  "pm.collectionVariables.set('doc_bl_id', d.id);",
+                  "pm.collectionVariables.set('doc_bl_rv', d.row_version);"
                 ]
               }
             }
@@ -1390,8 +1470,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Upload COO returns 201\", () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set(\"doc_coo_id\", pm.response.json().document.id);"
+                  "pm.test('Upload COO returns 201', () => pm.response.to.have.status(201));",
+                  "const d = pm.response.json().document;",
+                  "pm.collectionVariables.set('doc_coo_id', d.id);",
+                  "pm.collectionVariables.set('doc_coo_rv', d.row_version);"
                 ]
               }
             }
@@ -1451,7 +1533,12 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Bank review queue returns 200\", () => pm.response.to.have.status(200));"
+                  "pm.test('List review queue returns 200 paged envelope', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const paged = pm.response.json();",
+                  "    pm.expect(paged).to.include.keys('items', 'page', 'pageSize', 'totalCount', 'totalPages');",
+                  "    pm.expect(paged.items).to.be.an('array');",
+                  "});"
                 ]
               }
             }
@@ -1496,7 +1583,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"decision\": \"Rejected\"\n}"
+              "raw": "{\n  \"decision\": \"Rejected\",\n  \"row_version\": \"{{doc_inv_rv}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{base_url}}/api/documents/{{doc_inv_id}}/attest",
@@ -1521,7 +1613,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Bank attested CI -> 200\", () => pm.response.to.have.status(200));"
+                  "pm.test('Bank attested CI -> 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('doc_inv_rv', pm.response.json().document.row_version);"
                 ]
               }
             }
@@ -1536,7 +1629,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"decision\": \"Attested\"\n}"
+              "raw": "{\n  \"decision\": \"Attested\",\n  \"row_version\": \"{{doc_inv_rv}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{base_url}}/api/documents/{{doc_inv_id}}/attest",
@@ -1576,7 +1674,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"decision\": \"Attested\"\n}"
+              "raw": "{\n  \"decision\": \"Attested\",\n  \"row_version\": \"{{doc_inv_rv}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{base_url}}/api/documents/{{doc_inv_id}}/attest",
@@ -1630,7 +1733,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"vessel\": \"MSC Bangladesh Express\",\n  \"port_of_loading\": \"Chattogram\",\n  \"port_of_discharge\": \"Gothenburg\",\n  \"shipment_amount\": 12345\n}"
+              "raw": "{\n  \"vessel\": \"MSC Bangladesh Express\",\n  \"port_of_loading\": \"Chattogram\",\n  \"port_of_discharge\": \"Gothenburg\",\n  \"shipment_amount\": 12345,\n  \"row_version\": \"{{demo_shipment_rv}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{base_url}}/api/shipments/{{demo_shipment_id}}",
@@ -1683,7 +1791,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"decision\": \"Attested\"\n}"
+              "raw": "{\n  \"decision\": \"Attested\",\n  \"row_version\": \"{{doc_pl_rv}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{base_url}}/api/documents/{{doc_pl_id}}/attest",
@@ -1737,7 +1850,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"decision\": \"Attested\"\n}"
+              "raw": "{\n  \"decision\": \"Attested\",\n  \"row_version\": \"{{doc_inv_rv}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{base_url}}/api/documents/{{doc_inv_id}}/attest",
@@ -1777,7 +1895,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"decision\": \"Attested\"\n}"
+              "raw": "{\n  \"decision\": \"Attested\",\n  \"row_version\": \"{{doc_bl_rv}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{base_url}}/api/documents/{{doc_bl_id}}/attest",
@@ -1817,7 +1940,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"decision\": \"Attested\"\n}"
+              "raw": "{\n  \"decision\": \"Attested\",\n  \"row_version\": \"{{doc_coo_rv}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{base_url}}/api/documents/{{doc_coo_id}}/attest",
@@ -1887,9 +2015,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Verify genuine LC -> VerifiedOnLedger\", () => {",
+                  "pm.test('Verify genuine LC matches ledger or offline fallback', () => {",
                   "  pm.response.to.have.status(200);",
-                  "  pm.expect(pm.response.json().status).to.eql(\"VerifiedOnLedger\");",
+                  "  const expectOnline = (pm.environment.get('expectLedgerOnline') || 'true') !== 'false';",
+                  "  if (expectOnline) {",
+                  "    pm.expect(pm.response.json().status).to.eql('VerifiedOnLedger');",
+                  "  } else {",
+                  "    pm.expect(pm.response.json().status).to.be.oneOf(['VerifiedOnLedger', 'LedgerUnavailable_CacheOnly']);",
+                  "  }",
                   "});"
                 ]
               }
@@ -1989,7 +2122,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Retry ledger returns 200\", () => pm.response.to.have.status(200));"
+                  "pm.test('Retry ledger returns 200 (or 503 in offline CI mode)', () => {",
+                  "  const expectOnline = (pm.environment.get('expectLedgerOnline') || 'true') !== 'false';",
+                  "  if (expectOnline) {",
+                  "    pm.response.to.have.status(200);",
+                  "  } else {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 503]);",
+                  "  }",
+                  "});"
                 ]
               }
             }
@@ -2039,7 +2179,12 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Admin can list failed outbox (200)\", () => pm.response.to.have.status(200));"
+                  "pm.test('List failed outbox returns 200 paged envelope', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const paged = pm.response.json();",
+                  "    pm.expect(paged).to.include.keys('items', 'page', 'pageSize', 'totalCount', 'totalPages');",
+                  "    pm.expect(paged.items).to.be.an('array');",
+                  "});"
                 ]
               }
             }
@@ -2189,7 +2334,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"product_description\": \"Tampered Description\",\n  \"quantity\": 9999,\n  \"total_amount\": 1\n}"
+              "raw": "{\n  \"product_description\": \"Tampered Description\",\n  \"quantity\": 9999,\n  \"total_amount\": 1,\n  \"row_version\": \"{{demo_order_rv}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{base_url}}/api/export-orders/{{demo_order_id}}",
@@ -2311,6 +2461,514 @@
             }
           },
           "response": []
+        }
+      ]
+    },
+    {
+      "name": "8. Hardening Negative Tests (Pagination, RowVersion, 2FA, Lockout)",
+      "item": [
+        {
+          "name": "POST Login Admin (Hardening Setup)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin login 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"tariq.admin@gmail.com\",\n  \"password\": \"Admin@123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET Pagination Bounds Clamped (page=0, pageSize=500)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pagination clamped to page=1, pageSize=100', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const p = pm.response.json();",
+                  "  pm.expect(p.page).to.eql(1);",
+                  "  pm.expect(p.pageSize).to.eql(100);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/shipments?page=0&pageSize=500",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "shipments"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "500"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "PUT Update Buyer Missing row_version (-> 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Missing row_version returns 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/buyers/{{created_buyer_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "buyers",
+                "{{created_buyer_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Missing RV Buyer\",\n  \"country\": \"Germany\",\n  \"email\": \"missingrv@test.de\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PUT Update Buyer Stale row_version (-> 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Stale row_version returns 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/buyers/{{created_buyer_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "buyers",
+                "{{created_buyer_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Stale RV Buyer\",\n  \"country\": \"Germany\",\n  \"email\": \"stalerv@test.de\",\n  \"row_version\": \"AAAAAAAAAgA=\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST 2FA Setup Returns Secret & otpauth URI (-> 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('2FA setup returns secret and otpauth_uri', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const j = pm.response.json();",
+                  "  pm.expect(j.secret).to.be.a('string').and.not.empty;",
+                  "  pm.expect(j.otpauth_uri).to.include('otpauth://totp/FABRIVA:');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/auth/2fa/setup",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "2fa",
+                "setup"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST Register Lockout Test User (Admin -> 201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('lockout_email', 'lockout_' + Date.now() + '@fabriva.test');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Register lockout user 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Lockout Test User\",\n  \"email\": \"{{lockout_email}}\",\n  \"password\": \"Password123!\",\n  \"role\": \"Buyer\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST Logout Before Lockout Checks",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Logout 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/auth/logout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST Wrong Password Attempt 1 (-> 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Wrong password attempt 1 -> 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{lockout_email}}\",\n  \"password\": \"WrongPassword!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST Wrong Password Attempt 2 (-> 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Wrong password attempt 2 -> 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{lockout_email}}\",\n  \"password\": \"WrongPassword!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST Wrong Password Attempt 3 (-> 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Wrong password attempt 3 -> 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{lockout_email}}\",\n  \"password\": \"WrongPassword!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST Wrong Password Attempt 4 (-> 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Wrong password attempt 4 -> 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{lockout_email}}\",\n  \"password\": \"WrongPassword!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST Wrong Password Attempt 5 Locks Account (-> 423)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('5th failed login returns 423 Locked', () => pm.response.to.have.status(423));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{lockout_email}}\",\n  \"password\": \"WrongPassword!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
         }
       ]
     }
