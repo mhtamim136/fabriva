@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using PDFtoImage;
@@ -7,7 +8,9 @@ namespace ExportDocTrackerPlatform.DAL.External
 {
     /// <summary>
     /// Fast PdfPig text extraction with free open-source OCR fallback (PDFtoImage + Tesseract)
-    /// for image-only scanned PDFs. Returns empty string on failure so caller flags NeedsReview.
+    /// for image-only scanned PDFs. Uses bundled Tesseract NuGet binaries on Windows and
+    /// automatically falls back to the system `tesseract` CLI on Linux/Docker.
+    /// Returns empty string on failure so caller flags NeedsReview.
     /// </summary>
     public class PdfOcrFallbackTextExtractor : IPdfTextExtractor
     {
@@ -63,19 +66,46 @@ namespace ExportDocTrackerPlatform.DAL.External
                     return string.Empty;
                 }
 
-                using var engine = new TesseractEngine(tessdataPath, "eng", EngineMode.Default);
-                var sb = new StringBuilder();
-
+                var renderedPages = new List<byte[]>(pageCount);
                 for (var i = 0; i < pageCount; i++)
                 {
                     using var pngStream = new MemoryStream();
                     Conversion.SavePng(pngStream, pdfBytes, page: i, options: new RenderOptions(Dpi: 200));
                     var pngBytes = pngStream.ToArray();
-                    if (pngBytes.Length == 0)
+                    if (pngBytes.Length > 0)
                     {
-                        continue;
+                        renderedPages.Add(pngBytes);
                     }
+                }
 
+                if (renderedPages.Count == 0)
+                {
+                    return string.Empty;
+                }
+
+                var extracted = TryRunTesseractNuGet(renderedPages, tessdataPath);
+                if (string.IsNullOrWhiteSpace(extracted))
+                {
+                    extracted = TryRunTesseractCli(renderedPages, tessdataPath);
+                }
+
+                return Regex.Replace(extracted, @"\s+", " ").Trim();
+            }
+            catch
+            {
+                // Graceful fallback: missing native library or unreadable image keeps NeedsReview behavior.
+                return string.Empty;
+            }
+        }
+
+        private static string TryRunTesseractNuGet(List<byte[]> renderedPages, string tessdataPath)
+        {
+            try
+            {
+                using var engine = new TesseractEngine(tessdataPath, "eng", EngineMode.Default);
+                var sb = new StringBuilder();
+                foreach (var pngBytes in renderedPages)
+                {
                     using var img = Pix.LoadFromMemory(pngBytes);
                     using var page = engine.Process(img);
                     var text = page.GetText();
@@ -85,13 +115,79 @@ namespace ExportDocTrackerPlatform.DAL.External
                     }
                 }
 
-                return Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
+                return sb.ToString();
             }
             catch
             {
-                // Graceful fallback: missing native library or unreadable image keeps NeedsReview behavior.
+                // Expected on Linux when Tesseract 5.2.0 NuGet lacks matching .so binaries.
                 return string.Empty;
             }
+        }
+
+        private static string TryRunTesseractCli(List<byte[]> renderedPages, string tessdataPath)
+        {
+            var sb = new StringBuilder();
+            foreach (var pngBytes in renderedPages)
+            {
+                var tempPng = Path.Combine(Path.GetTempPath(), $"fabriva_ocr_{Guid.NewGuid():N}.png");
+                try
+                {
+                    File.WriteAllBytes(tempPng, pngBytes);
+                    var psi = new ProcessStartInfo("tesseract")
+                    {
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    };
+                    psi.ArgumentList.Add(tempPng);
+                    psi.ArgumentList.Add("stdout");
+                    psi.ArgumentList.Add("--tessdata-dir");
+                    psi.ArgumentList.Add(tessdataPath);
+                    psi.ArgumentList.Add("-l");
+                    psi.ArgumentList.Add("eng");
+
+                    using var process = Process.Start(psi);
+                    if (process == null)
+                    {
+                        return string.Empty;
+                    }
+
+                    var outputTask = process.StandardOutput.ReadToEndAsync();
+                    var errorTask = process.StandardError.ReadToEndAsync();
+                    if (!process.WaitForExit(15000))
+                    {
+                        try { process.Kill(entireProcessTree: true); } catch { }
+                        return string.Empty;
+                    }
+
+                    var output = outputTask.GetAwaiter().GetResult();
+                    _ = errorTask.GetAwaiter().GetResult();
+                    if (process.ExitCode == 0 && !string.IsNullOrWhiteSpace(output))
+                    {
+                        sb.Append(' ').Append(output);
+                    }
+                }
+                catch
+                {
+                    return string.Empty;
+                }
+                finally
+                {
+                    try
+                    {
+                        if (File.Exists(tempPng))
+                        {
+                            File.Delete(tempPng);
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+
+            return sb.ToString();
         }
 
         private static string? ResolveTessdataPath()
