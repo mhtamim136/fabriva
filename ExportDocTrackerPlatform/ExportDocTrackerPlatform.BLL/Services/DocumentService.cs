@@ -298,12 +298,18 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 await _outboxService.MarkCompletedAsync(LedgerOutboxEventType.RegisterDocument, newDoc.id);
             }
 
+            var uploadMessage = precheckStatus == PrecheckStatus.Failed
+                ? (ledgerRes.IsSuccess
+                    ? "Document uploaded and recorded on ledger, but pre-check found discrepancies. Approval is blocked until the buyer waives the discrepancy or a corrected PDF is uploaded."
+                    : "Document uploaded with pre-check discrepancies (ledger sync queued). Approval is blocked until the buyer waives the discrepancy or a corrected PDF is uploaded.")
+                : (ledgerRes.IsSuccess
+                    ? "Document uploaded and registered on ledger."
+                    : "Document uploaded (ledger offline fallback: queued for sync).");
+
             return ServiceResult<DocumentDto>.Success(
                 _mapper.Map<DocumentDto>(newDoc),
                 ServiceStatusCodes.Created,
-                ledgerRes.IsSuccess
-                    ? "Document uploaded and registered on ledger."
-                    : "Document uploaded (ledger offline fallback: status set to Pending).");
+                uploadMessage);
         }
 
         public async Task<ServiceResult<DocumentDto>> AnchorLcAsync(Guid shipmentId, AnchorLcDto dto)

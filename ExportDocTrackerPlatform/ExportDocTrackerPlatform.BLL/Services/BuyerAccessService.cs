@@ -61,9 +61,15 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return buyer != null && buyer.exporter_user_id == currentUser.id;
             }
 
+            if (currentUser.role == UserRole.Bank)
+            {
+                // Banks only access buyers indirectly via orders assigned to their advising bank.
+                return false;
+            }
+
             if (currentUser.role != UserRole.Buyer)
             {
-                return true;
+                return false;
             }
 
             var linkedBuyerId = await GetLinkedBuyerIdAsync();

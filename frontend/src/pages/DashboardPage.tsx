@@ -15,7 +15,7 @@ import {
 import { dashboardApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { ComplianceBar } from '../components/RouteTrack';
-import { Button, Card, StatusBadge } from '../components/ui';
+import { Button, Card, Skeleton, StatusBadge } from '../components/ui';
 import { formatDate, getTimeGreeting } from '../lib/utils';
 
 const JOURNEY_STEPS = [
@@ -36,7 +36,9 @@ export function DashboardPage() {
   });
 
   const summary = summaryQuery.data;
+  const isLoading = summaryQuery.isLoading;
   const shipmentsTotal = summary?.activeShipmentsCount ?? 0;
+  const deliveredTotal = summary?.deliveredShipmentsCount ?? 0;
   const ordersTotal = summary?.ordersCount ?? 0;
   const ordersInProduction = summary?.ordersInProductionCount ?? 0;
   const buyersTotal = summary?.buyersCount ?? 0;
@@ -235,12 +237,15 @@ export function DashboardPage() {
           const Icon = kpi.icon;
           return (
             <Link key={kpi.label} to={kpi.to} className="group">
-              <Card className="p-4 sm:p-5 flex items-center justify-between gap-2 group-hover:border-blue-300 transition-colors">
+              <Card className="p-4 sm:p-5 flex items-center justify-between gap-2 group-hover:border-blue-300 transition-colors h-full">
                 <div>
                   <div className="text-xs font-medium text-slate-500">{kpi.label}</div>
                   <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
-                    {kpi.value}
+                    {isLoading ? <Skeleton className="h-7 w-12" /> : kpi.value}
                   </div>
+                  {kpi.label === 'Active Shipments' && !isLoading && deliveredTotal > 0 && (
+                    <div className="text-[11px] text-slate-400 mt-0.5">+ {deliveredTotal} delivered</div>
+                  )}
                 </div>
                 <div className={`rounded-xl p-2.5 shrink-0 ${kpi.tone}`}>
                   <Icon className="h-5 w-5" />
@@ -286,6 +291,7 @@ export function DashboardPage() {
                       <span className="font-mono text-xs text-slate-500">{s.order_number}</span>
                     </div>
                     <div className="mt-1 text-xs text-slate-500">
+                      {s.buyer_name ? <><strong className="text-slate-700">{s.buyer_name}</strong> · </> : null}
                       {s.port_of_loading || 'Origin Port'} → {s.port_of_discharge || 'Destination Port'} · ETD{' '}
                       {formatDate(s.etd)}
                     </div>
@@ -304,6 +310,14 @@ export function DashboardPage() {
                   </div>
                 </div>
               ))}
+              {actionQueueTotal > actionQueue.length && (
+                <div className="px-5 py-3 bg-slate-50/60 flex items-center justify-between text-xs text-slate-600">
+                  <span>Showing {actionQueue.length} of {actionQueueTotal} waiting shipments</span>
+                  <Link to="/shipments" className="font-semibold text-[#2563EB] hover:underline">
+                    View all in Shipments →
+                  </Link>
+                </div>
+              )}
             </div>
           )}
         </Card>

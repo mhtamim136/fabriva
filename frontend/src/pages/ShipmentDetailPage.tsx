@@ -352,6 +352,14 @@ export function ShipmentDetailPage() {
                 </span>
               </div>
               <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
+                {shipment.buyer_name && (
+                  <span>
+                    Buyer: <strong className="text-slate-800">{shipment.buyer_name}{shipment.buyer_country ? ` (${shipment.buyer_country})` : ''}</strong>
+                  </span>
+                )}
+                {shipment.product_description && (
+                  <span>Goods: <strong className="text-slate-800">{shipment.product_description}</strong></span>
+                )}
                 <span>BL Number: <strong className="font-mono text-slate-800">{shipment.bl_number || '—'}</strong></span>
                 <span>Estimated Departure: <strong className="text-slate-800">{formatDate(shipment.etd)}</strong></span>
                 {shipment.advising_bank_name && (

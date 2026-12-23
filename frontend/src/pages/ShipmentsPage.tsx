@@ -7,6 +7,7 @@ import { fetchAllPages, ordersApi, shipmentsApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { ComplianceBar, RouteTrack } from '../components/RouteTrack';
 import { PaginationBar } from '../components/PaginationBar';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { useToast } from '../components/ToastProvider';
 import {
   Button,
@@ -15,10 +16,9 @@ import {
   Input,
   Modal,
   PageHeader,
-  Select,
   StatusBadge,
 } from '../components/ui';
-import { formatDate } from '../lib/utils';
+import { formatCurrency, formatDate } from '../lib/utils';
 import type { ShipmentStatus } from '../types/api';
 
 const FILTERS: Array<{ value: 'All' | ShipmentStatus; label: string }> = [
@@ -190,10 +190,22 @@ export function ShipmentsPage() {
                       )}
                     </div>
                     <div className="mt-1 text-xs text-slate-500">
+                      {s.buyer_name && (
+                        <>
+                          <strong className="text-slate-700">{s.buyer_name}</strong>
+                          {s.buyer_country ? ` (${s.buyer_country})` : ''}
+                          {' · '}
+                        </>
+                      )}
                       Order <span className="font-mono font-medium text-slate-700">{s.order_number}</span>
                       {' · '}BL <span className="font-mono text-slate-700">{s.bl_number || 'Pending'}</span>
                       {' · '}ETD <span className="tabular-nums text-slate-700">{formatDate(s.etd)}</span>
                     </div>
+                    {s.product_description && (
+                      <div className="mt-0.5 text-[11px] text-slate-500 truncate max-w-md">
+                        Goods: {s.product_description}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -252,14 +264,19 @@ export function ShipmentsPage() {
           </div>
           <div>
             <FieldLabel label="Export Order" required />
-            <Select required value={orderId} onChange={(e) => setOrderId(e.target.value)}>
-              <option value="">Select export order...</option>
-              {eligibleOrders.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.order_number} — {o.buyer_name} ({ORDER_STATUS_LABEL[o.status] ?? o.status})
-                </option>
-              ))}
-            </Select>
+            <SearchableSelect
+              required
+              value={orderId}
+              onChange={setOrderId}
+              placeholder="Search and select export order..."
+              searchPlaceholder="Search by order #, buyer, or goods..."
+              options={eligibleOrders.map((o) => ({
+                value: o.id,
+                label: `${o.order_number} — ${o.buyer_name}`,
+                subtitle: `${o.product_description} · ${formatCurrency(o.total_amount)}`,
+                badge: ORDER_STATUS_LABEL[o.status] ?? o.status,
+              }))}
+            />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>

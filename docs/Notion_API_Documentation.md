@@ -74,9 +74,9 @@ ASP.NET Core 10 API (:5000)  [Controllers -> BLL -> DAL]
    |            |                   |
 SQL Server   Local / S3 PDF    Node.js Fabric Gateway (:5101, X-Gateway-Key)
 (10 entities, (AWSSDK.S3)           |  Org1MSP (exporter, admin)
- 9 migrations)                      |  Org2MSP (bank, buyer)
+ 11 migrations)                     |  Org2MSP (bank, buyer)
                               Hyperledger Fabric v2.5 (exportchannel)
-                              Chaincode: export-docs v5.0
+                              Chaincode: export-docs v6.0
 ```
 
 - **Custodial Gateway Note:** The single-host Node.js gateway currently holds all 4 demo X.509 signing keys behind `X-Gateway-Key` authentication (timing-safe comparison). Production multi-org deployments should isolate each organization onto its own peer, gateway, and HSM.
@@ -94,7 +94,7 @@ SQL Server   Local / S3 PDF    Node.js Fabric Gateway (:5101, X-Gateway-Key)
 6. `PUT /api/shipments/{id}/dispatch` transitions `LoadingApproved → Dispatched` (verified on-chain against all 5 attested docs).
 7. Buyer verifies copies via `/api/documents/{id}/verify` and confirms `PUT /api/shipments/{id}/deliver`.
 
-### 8. Database Design (10 Entities, 9 Migrations)
+### 8. Database Design (10 Entities, 11 Migrations)
 
 - `User` & `UserProfile` — authentication credentials (hashed), lockout (`failed_login_attempts`, `lockout_end_utc`), optional encrypted TOTP 2FA fields, and personal profile (1:1).
 - `Buyer` — customer company optionally linked to a `Buyer` login (`Admin`-only linking), `row_version`.
@@ -126,8 +126,8 @@ SQL Server   Local / S3 PDF    Node.js Fabric Gateway (:5101, X-Gateway-Key)
 
 ### 11. Testing Summary
 
-- **Chaincode:** `export-docs` **`v5.0`** (sequence `5` on `exportchannel`). `LoadingApproved` is strictly `Org1MSP` + `admin`; `Dispatched` is `Org1MSP` + `exporter`; `Delivered` is `Org2MSP` + `buyer`; `SupersedeDocument` on `LC` uses `Org2MSP` + `bank`.
-- **Postman / Newman Suite** (`postman/Export_Tracker_API.postman_collection.json`): `10` folders, **`79` items** (incl. hardening, dashboard summary, server-side search, buyer ownership isolation `403`, and admin 2FA reset).
+- **Chaincode:** `export-docs` **`v6.0`** (sequence `7` on `exportchannel`). `LoadingApproved` is strictly `Org1MSP` + `admin`; `Dispatched` is `Org1MSP` + `exporter`; `Delivered` is `Org2MSP` + `buyer`; `SupersedeDocument` on `LC` uses `Org2MSP` + `bank`; post-dispatch locks and `Superseded` immutability enforced on-chain.
+- **Postman / Newman Suite** (`postman/Export_Tracker_API.postman_collection.json`): **`12` folders, `99` items** covering **all `53/53` endpoints** (`52` distinct API endpoints + `/health` alias), including negative security, waiver, 2FA, outbox retry, ownership isolation, and admin user management tests.
 - **xUnit Unit Tests** (`ExportDocTrackerPlatform.Tests`, `net10.0`): **`20/20` passed** (`DocumentContentValidator` strict labeled total & boundary regex, cross-doc quantity/carton/weight reconciliation, `CanonicalJsonHasher` determinism, `TotpHelper`, `RowVersionHelper`, `PaginationHelper`, and live `PdfOcrFallbackTextExtractor` OCR integration on `07_Commercial_Invoice_SCANNED_OCR.pdf`).
 - **CI / Ops Scripts:** `.github/workflows/ci.yml` (`dotnet build`/`test`, `frontend` build, ephemeral SQL Server + Newman offline contract suite), `scripts/backup-db.ps1` (JSON backup + retention pruning), and `scripts/health-monitor.ps1`/`.sh` (local log + optional webhook alert).
 - Includes negative tests: exporter LC upload `403`, non-admin bank create `403`, admin attesting invoice `403`, duplicate attest `409`, reject without reason `400`, replaced doc `Superseded`, locked order edit `409`, missing/stale `row_version` `400`/`409`, pagination bounds clamp (`page=1, pageSize=100`), 5th failed login lockout `423`, tampered copy `IntegrityMismatch`, and health probe `200`.
@@ -165,7 +165,12 @@ Seeded local `Development` accounts *(passwords are never published in docs; con
 - `VerificationStatus`: `VerifiedOnLedger`, `LedgerUnavailable_CacheOnly`, `IntegrityMismatch`, `NotAttested`, `Superseded`.
 - `verification_source`: `Ledger` or `DatabaseFallback`.
 
-### 15. Endpoint Inventory (49 Distinct Endpoints + `/health` Alias)
+### 15. Endpoint Inventory (52 Distinct Endpoints + `/health` Alias = 53)
+
+> **Honest Security & Deployment Notes:**
+> - **Demo Credentials Published:** Seeded demo account passwords are intentionally included in course docs/README for grading and demonstration. Rotate/disable demo seeding (`Seed:AllowDemoAccounts=false`) before any real production use.
+> - **No Email Reset Server (SMTP):** Self-service email password reset links are not configured on this deployment; password resets are handled by Admin via `PUT /api/users/{id}/reset-password` (or users with 2FA can sign in using one-time recovery codes if they remember their password).
+> - **In-Memory Sessions:** ASP.NET Core in-memory sessions clear on app-pool recycle/restart (Phase 2 plans Redis distributed sessions). The frontend explicitly shows a "Session expired — please sign in again" banner when this occurs.
 
 All 7 list endpoints (`users`, `buyers`, `banks`, `export-orders`, `shipments`, `documents/review-queue`, `admin/outbox/failed`) return a paginated object `{ items, page, pageSize, totalCount, totalPages }` (default `page=1`, `pageSize=20`, max `100`). All `PUT` updates and `attest`/`waive` require `row_version` (`400` if missing/invalid, `409` if stale).
 

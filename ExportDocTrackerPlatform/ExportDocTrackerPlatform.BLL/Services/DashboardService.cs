@@ -80,13 +80,15 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 ? (await _buyerRepository.GetPagedOrderedAsync(1, 1, currentUser.role == UserRole.Exporter ? currentUser.id : null)).TotalCount
                 : 0;
 
-            var totalSlots = stats.ActiveShipmentsCount * 5;
+            var totalSlots = stats.TotalShipmentsCount * 5;
             var pendingSlots = Math.Max(0, totalSlots - stats.ApprovedSlots - stats.UploadedSlots);
             var readinessPct = totalSlots > 0 ? (int)Math.Round(stats.ApprovedSlots * 100.0 / totalSlots) : 0;
 
             return ServiceResult<DashboardSummaryDto>.Success(new DashboardSummaryDto
             {
                 activeShipmentsCount = stats.ActiveShipmentsCount,
+                deliveredShipmentsCount = stats.DeliveredShipmentsCount,
+                totalShipmentsCount = stats.TotalShipmentsCount,
                 readyToLoadCount = stats.ReadyToLoadCount,
                 readyToDispatchCount = stats.ReadyToDispatchCount,
                 dispatchedToConfirmCount = stats.DispatchedToConfirmCount,

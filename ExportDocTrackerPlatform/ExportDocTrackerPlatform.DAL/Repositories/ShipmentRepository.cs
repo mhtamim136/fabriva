@@ -35,7 +35,9 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             }
 
             var shipmentIds = baseQuery.Select(s => s.id);
-            var activeCount = await baseQuery.CountAsync();
+            var totalCount = await baseQuery.CountAsync();
+            var deliveredCount = await baseQuery.CountAsync(s => s.status == ShipmentStatus.Delivered);
+            var activeCount = totalCount - deliveredCount;
             var approvedSlots = await _context.ShipmentDocuments
                 .AsNoTracking()
                 .CountAsync(c => shipmentIds.Contains(c.shipment_id) && c.status == ChecklistStatus.Attested);
@@ -57,24 +59,32 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             IQueryable<Shipment> queueQuery = role switch
             {
                 UserRole.Bank => baseQuery.Where(s =>
-                    s.status == ShipmentStatus.Created
+                    s.status < ShipmentStatus.Dispatched
                     && s.ShipmentDocuments.Any(c =>
                         (c.document_type == DocumentType.LC
                             || c.document_type == DocumentType.CommercialInvoice
                             || c.document_type == DocumentType.PackingList)
                         && c.status == ChecklistStatus.Uploaded)),
                 UserRole.Admin => baseQuery.Where(s =>
-                    s.status < ShipmentStatus.Dispatched
-                    && s.ShipmentDocuments.Any(c =>
-                        (c.document_type == DocumentType.BillOfLading
-                            || c.document_type == DocumentType.CertificateOfOrigin)
-                        && c.status == ChecklistStatus.Uploaded)),
+                    (s.status < ShipmentStatus.Dispatched
+                        && s.ShipmentDocuments.Any(c =>
+                            (c.document_type == DocumentType.BillOfLading
+                                || c.document_type == DocumentType.CertificateOfOrigin)
+                            && c.status == ChecklistStatus.Uploaded))
+                    || (s.status == ShipmentStatus.Created
+                        && s.ShipmentDocuments.Count(c =>
+                            (c.document_type == DocumentType.LC
+                                || c.document_type == DocumentType.CommercialInvoice
+                                || c.document_type == DocumentType.PackingList)
+                            && c.status == ChecklistStatus.Attested) == 3)),
                 UserRole.Buyer => baseQuery.Where(s => s.status == ShipmentStatus.Dispatched),
                 _ => baseQuery.Where(s => s.status == ShipmentStatus.Created || s.status == ShipmentStatus.LoadingApproved)
             };
 
             var queueTotal = await queueQuery.CountAsync();
             var queueTop10 = await queueQuery
+                .Include(s => s.ExportOrder)
+                    .ThenInclude(o => o!.Buyer)
                 .Include(s => s.ExportOrder)
                     .ThenInclude(o => o!.AdvisingBank)
                 .Include(s => s.ShipmentDocuments)
@@ -85,6 +95,8 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             return new DashboardShipmentStats
             {
                 ActiveShipmentsCount = activeCount,
+                DeliveredShipmentsCount = deliveredCount,
+                TotalShipmentsCount = totalCount,
                 ApprovedSlots = approvedSlots,
                 UploadedSlots = uploadedSlots,
                 ReadyToLoadCount = readyToLoad,
@@ -107,6 +119,8 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         {
             IQueryable<Shipment> query = _context.Shipments
                 .AsNoTracking()
+                .Include(s => s.ExportOrder)
+                    .ThenInclude(o => o!.Buyer)
                 .Include(s => s.ExportOrder)
                     .ThenInclude(o => o!.AdvisingBank)
                 .Include(s => s.ShipmentDocuments);
@@ -133,6 +147,10 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 query = query.Where(s =>
                     s.shipment_number.ToLower().Contains(term)
                     || (s.ExportOrder != null && s.ExportOrder.order_number.ToLower().Contains(term))
+                    || (s.ExportOrder != null && s.ExportOrder.product_description.ToLower().Contains(term))
+                    || (s.ExportOrder != null && s.ExportOrder.Buyer != null && s.ExportOrder.Buyer.name.ToLower().Contains(term))
+                    || (s.port_of_loading != null && s.port_of_loading.ToLower().Contains(term))
+                    || (s.port_of_discharge != null && s.port_of_discharge.ToLower().Contains(term))
                     || (s.bl_number != null && s.bl_number.ToLower().Contains(term))
                     || (s.vessel != null && s.vessel.ToLower().Contains(term)));
             }

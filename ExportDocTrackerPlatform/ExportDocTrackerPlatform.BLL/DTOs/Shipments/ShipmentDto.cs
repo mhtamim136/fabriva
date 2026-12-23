@@ -8,6 +8,9 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Shipments
         public string shipment_number { get; set; } = string.Empty;
         public Guid export_order_id { get; set; }
         public string order_number { get; set; } = string.Empty;
+        public string buyer_name { get; set; } = string.Empty;
+        public string? buyer_country { get; set; }
+        public string? product_description { get; set; }
         public string? advising_bank_name { get; set; }
         public string? bl_number { get; set; }
         public string? vessel { get; set; }

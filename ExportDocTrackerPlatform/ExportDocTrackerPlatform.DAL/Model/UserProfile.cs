@@ -18,6 +18,9 @@ namespace ExportDocTrackerPlatform.DAL.Model
         [MaxLength(250)]
         public string? address { get; set; }
 
+        [MaxLength(30)]
+        public string? phone { get; set; }
+
         public Guid user_id { get; set; }
 
         public User? User { get; set; }

@@ -4,16 +4,16 @@ import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, FileCheck2, ShieldAlert, ShieldCheck, Upload } from 'lucide-react';
 import { ApiError } from '../api/client';
 import { documentsApi, fetchAllPages, shipmentsApi } from '../api/endpoints';
+import { SearchableSelect } from '../components/SearchableSelect';
 import {
   Button,
   Card,
   FieldLabel,
   HashChip,
   PageHeader,
-  Select,
   StatusBadge,
 } from '../components/ui';
-import { formatDateTime } from '../lib/utils';
+import { formatDate, formatDateTime, SHIPMENT_STATUS_LABELS } from '../lib/utils';
 import { DOCUMENT_LABELS, type VerifyDocumentResultDto } from '../types/api';
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -103,46 +103,51 @@ export function VerifyPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <FieldLabel label="1. Select Shipment" required />
-                <Select
+                <SearchableSelect
+                  required
                   value={effectiveShipmentId}
-                  onChange={(e) => {
-                    setSelectedShipmentId(e.target.value);
+                  onChange={(val) => {
+                    setSelectedShipmentId(val);
                     setSelectedDocId('');
                     setResult(null);
                   }}
-                >
-                  <option value="">Select shipment...</option>
-                  {shipments.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.shipment_number} ({s.order_number})
-                    </option>
-                  ))}
-                </Select>
+                  placeholder="Search shipment #, buyer, or route..."
+                  searchPlaceholder="Search SHP #, order #, buyer, port..."
+                  options={shipments.map((s) => ({
+                    value: s.id,
+                    label: s.shipment_number,
+                    subtitle: `${s.buyer_name || s.order_number} · ${s.port_of_loading || 'Origin'} → ${s.port_of_discharge || 'Dest'} · ETD ${formatDate(s.etd)}`,
+                    badge: SHIPMENT_STATUS_LABELS[s.status] ?? s.status,
+                    searchText: `${s.shipment_number} ${s.order_number} ${s.buyer_name ?? ''} ${s.port_of_loading ?? ''} ${s.port_of_discharge ?? ''} ${s.product_description ?? ''}`,
+                  }))}
+                />
               </div>
 
               <div>
                 <FieldLabel label="2. Select Document" required />
-                <Select
+                <SearchableSelect
+                  required
+                  disabled={!effectiveShipmentId || activeDocs.length === 0}
                   value={effectiveDocId}
-                  onChange={(e) => {
-                    setSelectedDocId(e.target.value);
+                  onChange={(val) => {
+                    setSelectedDocId(val);
                     setResult(null);
                   }}
-                  disabled={activeDocs.length === 0}
-                >
-                  {activeDocs.length === 0 ? (
-                    <option value="">{effectiveShipmentId ? 'No uploaded documents yet' : 'Select a shipment first'}</option>
-                  ) : (
-                    <>
-                      <option value="">Select document...</option>
-                      {activeDocs.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {DOCUMENT_LABELS[d.document_type]} — {d.file_name}
-                        </option>
-                      ))}
-                    </>
-                  )}
-                </Select>
+                  placeholder={
+                    !effectiveShipmentId
+                      ? 'Select a shipment first'
+                      : activeDocs.length === 0
+                        ? 'No uploaded documents yet'
+                        : 'Search and select document...'
+                  }
+                  searchPlaceholder="Search document type or file name..."
+                  options={activeDocs.map((d) => ({
+                    value: d.id,
+                    label: DOCUMENT_LABELS[d.document_type],
+                    subtitle: `${d.file_name} · ${formatDateTime(d.uploaded_at)}`,
+                    badge: d.attest_status === 'Attested' ? 'Approved' : d.attest_status === 'Rejected' ? 'Rejected' : 'Pending',
+                  }))}
+                />
               </div>
             </div>
 

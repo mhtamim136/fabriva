@@ -5,6 +5,8 @@ namespace ExportDocTrackerPlatform.BLL.DTOs
     public class DashboardSummaryDto
     {
         public int activeShipmentsCount { get; set; }
+        public int deliveredShipmentsCount { get; set; }
+        public int totalShipmentsCount { get; set; }
         public int readyToLoadCount { get; set; }
         public int readyToDispatchCount { get; set; }
         public int dispatchedToConfirmCount { get; set; }

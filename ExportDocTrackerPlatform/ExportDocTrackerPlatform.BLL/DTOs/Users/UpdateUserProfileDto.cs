@@ -15,5 +15,8 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Users
 
         [MaxLength(250, ErrorMessage = "Address cannot exceed 250 characters")]
         public string? address { get; set; }
+
+        [MaxLength(30, ErrorMessage = "Phone number cannot exceed 30 characters")]
+        public string? phone { get; set; }
     }
 }

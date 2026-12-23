@@ -73,12 +73,18 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<BuyerDto>.Fail(userValidation.StatusCode, userValidation.Message!);
             }
 
+            var normalizedEmail = dto.email.Trim().ToLowerInvariant();
+            if (await _buyerRepository.ExistsByEmailAsync(normalizedEmail, excludeBuyerId: null))
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Conflict, "A buyer with this email already exists.");
+            }
+
             var buyer = _mapper.Map<Buyer>(dto);
             buyer.id = Guid.NewGuid();
             buyer.exporter_user_id = ownerExporterId;
             buyer.name = normalizedName;
             buyer.country = normalizedCountry;
-            buyer.email = dto.email.Trim().ToLowerInvariant();
+            buyer.email = normalizedEmail;
             buyer.contact_person = string.IsNullOrWhiteSpace(dto.contact_person) ? null : dto.contact_person.Trim();
 
             await _buyerRepository.AddAsync(buyer);
@@ -184,10 +190,16 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 return ServiceResult<BuyerDto>.Fail(userValidation.StatusCode, userValidation.Message!);
             }
 
+            var normalizedEmail = dto.email.Trim().ToLowerInvariant();
+            if (await _buyerRepository.ExistsByEmailAsync(normalizedEmail, excludeBuyerId: id))
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Conflict, "Another buyer with this email already exists.");
+            }
+
             buyer.user_id = dto.user_id;
             buyer.name = normalizedName;
             buyer.country = normalizedCountry;
-            buyer.email = dto.email.Trim().ToLowerInvariant();
+            buyer.email = normalizedEmail;
             buyer.contact_person = string.IsNullOrWhiteSpace(dto.contact_person) ? null : dto.contact_person.Trim();
 
             await _buyerRepository.SaveChangesAsync();

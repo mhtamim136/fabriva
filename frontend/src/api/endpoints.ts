@@ -108,6 +108,7 @@ export const usersApi = {
       first_name: string | null;
       last_name: string | null;
       address: string | null;
+      phone?: string | null;
     },
   ) =>
     apiRequest<{ message: string; profile: UserProfileDto }>(`/api/users/${id}/profile`, {
@@ -128,6 +129,8 @@ export const dashboardApi = {
   getSummary: () =>
     apiRequest<{
       activeShipmentsCount: number;
+      deliveredShipmentsCount?: number;
+      totalShipmentsCount?: number;
       readyToLoadCount: number;
       readyToDispatchCount: number;
       dispatchedToConfirmCount: number;

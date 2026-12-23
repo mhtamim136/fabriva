@@ -622,6 +622,10 @@ namespace ExportDocTrackerPlatform.DAL.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("phone")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<Guid>("user_id")
                         .HasColumnType("uniqueidentifier");
 

@@ -40,6 +40,7 @@ export interface UserProfileDto {
   first_name: string | null;
   last_name: string | null;
   address: string | null;
+  phone?: string | null;
   user_id: string;
 }
 
@@ -74,6 +75,9 @@ export interface ShipmentDto {
   shipment_number: string;
   export_order_id: string;
   order_number: string;
+  buyer_name?: string;
+  buyer_country?: string | null;
+  product_description?: string | null;
   advising_bank_name?: string | null;
   bl_number: string | null;
   vessel: string | null;

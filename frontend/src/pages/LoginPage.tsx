@@ -37,7 +37,7 @@ const REQUIRED_DOCS = [
 ];
 
 export function LoginPage() {
-  const { user, loading, login, recoverTwoFactor } = useAuth();
+  const { user, loading, sessionMessage, clearSessionMessage, login, recoverTwoFactor } = useAuth();
   const navigate = useNavigate();
 
   const [savedEmail] = useState(() => localStorage.getItem(SAVED_EMAIL_KEY) ?? '');
@@ -209,6 +209,19 @@ export function LoginPage() {
               </p>
             </div>
 
+            {sessionMessage && !error && (
+              <div className="mb-4 flex items-start justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+                <span>{sessionMessage}</span>
+                <button
+                  type="button"
+                  onClick={clearSessionMessage}
+                  className="text-xs font-semibold underline shrink-0 cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
             {error && (
               <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
                 {error}
@@ -343,13 +356,13 @@ export function LoginPage() {
       <Modal open={forgotOpen} title="Password Reset Assistance" onClose={() => setForgotOpen(false)}>
         <div className="space-y-3 text-sm text-slate-600">
           <p>
-            For security reasons, workspace passwords cannot be reset automatically via public links.
+            Self-service <strong>email password reset is not configured</strong> on this deployment (no SMTP server is attached).
           </p>
           <p>
-            Please contact your organization&apos;s administrator to reset your password or clear a temporary lockout from the <strong>Team &amp; Roles</strong> panel.
+            To regain access, contact your organization&apos;s administrator to reset your password or clear a temporary lockout from the <strong>Team &amp; Roles</strong> panel.
           </p>
           <p className="text-xs text-slate-500">
-            If you still have your password and lost your authenticator app, enter your email and password first and choose <strong>Use a one-time recovery code</strong>.
+            If you still know your password and lost your authenticator app, sign in with your email and password first and choose <strong>Use a one-time recovery code</strong>.
           </p>
           <div className="flex justify-end pt-2">
             <Button onClick={() => setForgotOpen(false)}>Got it</Button>

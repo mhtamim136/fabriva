@@ -9,9 +9,9 @@ export class ApiError<T = unknown> extends Error {
   }
 }
 
-let unauthorizedHandler: (() => void) | null = null;
+let unauthorizedHandler: ((reason?: string) => void) | null = null;
 
-export function setUnauthorizedHandler(handler: () => void) {
+export function setUnauthorizedHandler(handler: (reason?: string) => void) {
   unauthorizedHandler = handler;
 }
 
@@ -54,7 +54,8 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
 
   if (!response.ok) {
     if (response.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/me') {
-      unauthorizedHandler?.();
+      const msg = extractErrorMessage(parsed, 'Your session expired. Please sign in again.');
+      unauthorizedHandler?.(msg === 'Unauthorized' ? 'Your session expired. Please sign in again.' : msg);
     }
     throw new ApiError(
       response.status,

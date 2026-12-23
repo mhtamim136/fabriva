@@ -99,6 +99,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             user.UserProfile.first_name = string.IsNullOrWhiteSpace(dto.first_name) ? null : dto.first_name.Trim();
             user.UserProfile.last_name = string.IsNullOrWhiteSpace(dto.last_name) ? null : dto.last_name.Trim();
             user.UserProfile.address = string.IsNullOrWhiteSpace(dto.address) ? null : dto.address.Trim();
+            user.UserProfile.phone = string.IsNullOrWhiteSpace(dto.phone) ? null : dto.phone.Trim();
 
             await _userRepository.SaveChangesAsync();
 

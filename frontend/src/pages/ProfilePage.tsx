@@ -51,6 +51,7 @@ export function ProfilePage() {
     name: string;
     first_name: string;
     last_name: string;
+    phone: string;
     address: string;
   } | null>(null);
 
@@ -72,10 +73,11 @@ export function ProfilePage() {
     name: user?.name ?? '',
     first_name: profile?.first_name ?? '',
     last_name: profile?.last_name ?? '',
+    phone: profile?.phone ?? '',
     address: profile?.address ?? '',
   };
 
-  const updateField = (field: 'name' | 'first_name' | 'last_name' | 'address', value: string) => {
+  const updateField = (field: 'name' | 'first_name' | 'last_name' | 'phone' | 'address', value: string) => {
     setDraft({ ...values, [field]: value });
   };
 
@@ -85,6 +87,7 @@ export function ProfilePage() {
         name: values.name.trim() || null,
         first_name: values.first_name.trim() || null,
         last_name: values.last_name.trim() || null,
+        phone: values.phone.trim() || null,
         address: values.address.trim() || null,
       }),
     onSuccess: async (res) => {
@@ -265,13 +268,24 @@ export function ProfilePage() {
               </div>
             </div>
 
-            <div>
-              <FieldLabel label="Office / Company Address" />
-              <Input
-                value={values.address}
-                onChange={(e) => updateField('address', e.target.value)}
-                placeholder="City, Country or Industrial Zone"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <FieldLabel label="Phone Number" />
+                <Input
+                  type="tel"
+                  value={values.phone}
+                  onChange={(e) => updateField('phone', e.target.value)}
+                  placeholder="Enter phone number"
+                />
+              </div>
+              <div>
+                <FieldLabel label="Office / Company Address" />
+                <Input
+                  value={values.address}
+                  onChange={(e) => updateField('address', e.target.value)}
+                  placeholder="City, Country or Industrial Zone"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">

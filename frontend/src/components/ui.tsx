@@ -144,7 +144,15 @@ const STATUS_DISPLAY: Record<string, string> = {
   NotRun: 'Not Checked',
   Inactive: 'Deactivated',
   Active: 'Active',
+  PendingReview: 'Pending Review',
+  WaitingUpload: 'Waiting Upload',
+  SyncPending: 'Sync Pending',
+  SyncFailed: 'Sync Failed',
 };
+
+export function Skeleton({ className }: { className?: string }) {
+  return <div className={cn('animate-pulse rounded-md bg-slate-200/80', className)} />;
+}
 
 export function StatusBadge({
   value,
@@ -216,7 +224,7 @@ export function Modal({
     document.body.style.overflow = 'hidden';
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
 

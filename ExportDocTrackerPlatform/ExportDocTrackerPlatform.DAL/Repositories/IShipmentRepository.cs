@@ -5,6 +5,8 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
     public class DashboardShipmentStats
     {
         public int ActiveShipmentsCount { get; set; }
+        public int DeliveredShipmentsCount { get; set; }
+        public int TotalShipmentsCount { get; set; }
         public int ApprovedSlots { get; set; }
         public int UploadedSlots { get; set; }
         public int ReadyToLoadCount { get; set; }

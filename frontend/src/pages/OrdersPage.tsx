@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, Search } from 'lucide-react';
 import { ApiError } from '../api/client';
 import { buyersApi, banksApi, fetchAllPages, ordersApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { useToast } from '../components/ToastProvider';
 import { PaginationBar } from '../components/PaginationBar';
 import {
@@ -34,6 +35,7 @@ export function OrdersPage() {
   const canMutate = user?.role === 'Exporter' || user?.role === 'Admin';
 
   const [statusFilter, setStatusFilter] = useState<'All' | OrderStatus>('All');
+  const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 20;
   const [modalOpen, setModalOpen] = useState(false);
@@ -52,8 +54,8 @@ export function OrdersPage() {
   const [editStatus, setEditStatus] = useState<OrderStatus>('Pending');
 
   const { data: pagedOrders, isLoading } = useQuery({
-    queryKey: ['orders', page, pageSize, statusFilter],
-    queryFn: () => ordersApi.getAll(page, pageSize, undefined, statusFilter === 'All' ? undefined : statusFilter),
+    queryKey: ['orders', page, pageSize, search, statusFilter],
+    queryFn: () => ordersApi.getAll(page, pageSize, search, statusFilter === 'All' ? undefined : statusFilter),
   });
 
   const { data: buyers = [] } = useQuery({
@@ -163,21 +165,32 @@ export function OrdersPage() {
       />
 
       <Card>
-        <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center gap-2">
-          {ORDER_FILTERS.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              onClick={() => { setStatusFilter(f.value); setPage(1); }}
-              className={`rounded-full px-3.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
-                statusFilter === f.value
-                  ? 'bg-[#0B2239] text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {ORDER_FILTERS.map((f) => (
+              <button
+                key={f.value}
+                type="button"
+                onClick={() => { setStatusFilter(f.value); setPage(1); }}
+                className={`rounded-full px-3.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
+                  statusFilter === f.value
+                    ? 'bg-[#0B2239] text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
+            <Input
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              placeholder="Search order #, buyer, goods..."
+              className="pl-9"
+            />
+          </div>
         </div>
 
         <div className="md:hidden divide-y divide-slate-200">
@@ -314,33 +327,41 @@ export function OrdersPage() {
 
           <div>
             <FieldLabel label="Buyer" required />
-            <Select
+            <SearchableSelect
               required
               disabled={Boolean(editing)}
               value={buyerId}
-              onChange={(e) => setBuyerId(e.target.value)}
-            >
-              <option value="">Select buyer...</option>
-              {buyers.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name} ({b.country})
-                </option>
-              ))}
-            </Select>
+              onChange={setBuyerId}
+              placeholder="Search and select buyer..."
+              searchPlaceholder="Search by name, email, country, or contact..."
+              options={buyers.map((b) => ({
+                value: b.id,
+                label: b.name,
+                subtitle: `${b.email}${b.contact_person ? ` · ${b.contact_person}` : ''}`,
+                badge: b.country,
+                searchText: `${b.name} ${b.email} ${b.country} ${b.contact_person ?? ''}`,
+              }))}
+            />
           </div>
 
           {!editing && (
             <>
               <div>
                 <FieldLabel label="Advising Bank (Domestic)" required />
-                <Select required value={advisingBankId} onChange={(e) => setAdvisingBankId(e.target.value)}>
-                  <option value="">Select advising bank...</option>
-                  {domesticBanks.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name} ({b.swift_bic})
-                    </option>
-                  ))}
-                </Select>
+                <SearchableSelect
+                  required
+                  value={advisingBankId}
+                  onChange={setAdvisingBankId}
+                  placeholder="Search and select advising bank..."
+                  searchPlaceholder="Search bank name or SWIFT BIC..."
+                  options={domesticBanks.map((b) => ({
+                    value: b.id,
+                    label: b.name,
+                    subtitle: `${b.country} · Domestic Advising`,
+                    badge: b.swift_bic,
+                    searchText: `${b.name} ${b.swift_bic} ${b.country}`,
+                  }))}
+                />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>

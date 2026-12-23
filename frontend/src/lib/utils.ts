@@ -13,29 +13,64 @@ export function formatCurrency(amount: number) {
   }).format(amount);
 }
 
+export const DHAKA_TIMEZONE = 'Asia/Dhaka';
+
+function parseUtcDate(value: string): Date {
+  const trimmed = value.trim();
+  // SQL Server DateTime strings serialize without 'Z'; treat naive timestamps as UTC so Dhaka conversion is consistent.
+  const hasZone = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(trimmed);
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(trimmed);
+  const normalized = hasZone || dateOnly ? trimmed : `${trimmed}Z`;
+  return new Date(normalized);
+}
+
 export function formatDate(value: string | null | undefined) {
   if (!value) return '—';
-  const d = new Date(value);
+  const d = parseUtcDate(value);
   if (Number.isNaN(d.getTime())) return value;
   return d.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
+    timeZone: DHAKA_TIMEZONE,
   });
 }
 
 export function formatDateTime(value: string | null | undefined) {
   if (!value) return '—';
-  const d = new Date(value);
+  const d = parseUtcDate(value);
   if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString('en-US', {
+  const formatted = d.toLocaleString('en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: DHAKA_TIMEZONE,
   });
+  return `${formatted} (BST)`;
 }
+
+export const ORDER_STATUS_LABELS: Record<string, string> = {
+  Pending: 'Pending',
+  InProduction: 'In Production',
+  Shipped: 'Shipped',
+  Delivered: 'Delivered',
+};
+
+export const SHIPMENT_STATUS_LABELS: Record<string, string> = {
+  Created: 'Created',
+  LoadingApproved: 'Loading Approved',
+  Dispatched: 'Dispatched',
+  Delivered: 'Delivered',
+};
+
+export const PRECHECK_LABELS: Record<string, string> = {
+  Passed: 'Checks Passed',
+  Failed: 'Mismatch Found',
+  NeedsReview: 'Needs Manual Review',
+  NotRun: 'Not Checked',
+};
 
 export function toDateInputValue(value: string | null | undefined) {
   if (!value) return '';

@@ -67,6 +67,12 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
                 .FirstOrDefaultAsync();
         }
 
+        public async Task<bool> ExistsByEmailAsync(string normalizedEmail, Guid? excludeBuyerId = null)
+        {
+            return await _context.Buyers.AnyAsync(b =>
+                b.email == normalizedEmail && (!excludeBuyerId.HasValue || b.id != excludeBuyerId.Value));
+        }
+
         public async Task<bool> IsUserLinkedToAnotherBuyerAsync(Guid userId, Guid? excludeBuyerId = null)
         {
             return await _context.Buyers.AnyAsync(b =>

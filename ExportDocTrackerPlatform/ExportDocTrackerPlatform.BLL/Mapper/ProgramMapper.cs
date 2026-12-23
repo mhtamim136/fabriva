@@ -30,6 +30,9 @@ namespace ExportDocTrackerPlatform.BLL.Mapper
 
             CreateMap<Shipment, ShipmentDto>()
                 .ForMember(dest => dest.order_number, opt => opt.MapFrom(src => src.ExportOrder != null ? src.ExportOrder.order_number : string.Empty))
+                .ForMember(dest => dest.buyer_name, opt => opt.MapFrom(src => src.ExportOrder != null && src.ExportOrder.Buyer != null ? src.ExportOrder.Buyer.name : string.Empty))
+                .ForMember(dest => dest.buyer_country, opt => opt.MapFrom(src => src.ExportOrder != null && src.ExportOrder.Buyer != null ? src.ExportOrder.Buyer.country : null))
+                .ForMember(dest => dest.product_description, opt => opt.MapFrom(src => src.ExportOrder != null ? src.ExportOrder.product_description : null))
                 .ForMember(dest => dest.advising_bank_name, opt => opt.MapFrom(src => src.ExportOrder != null && src.ExportOrder.AdvisingBank != null ? src.ExportOrder.AdvisingBank.name : null))
                 .ForMember(dest => dest.row_version, opt => opt.MapFrom(src => Convert.ToBase64String(src.row_version ?? Array.Empty<byte>())))
                 .ForMember(dest => dest.checklist, opt => opt.MapFrom(src => src.ShipmentDocuments.OrderBy(sd => sd.document_type)));

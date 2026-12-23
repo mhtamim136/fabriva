@@ -6,8 +6,9 @@ import { buyersApi, fetchAllPages, usersApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { InitialsBadge } from '../components/BrandMark';
 import { PaginationBar } from '../components/PaginationBar';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { useToast } from '../components/ToastProvider';
-import { Button, Card, FieldLabel, Input, Modal, PageHeader, Select, StatusBadge } from '../components/ui';
+import { Button, Card, FieldLabel, Input, Modal, PageHeader, StatusBadge } from '../components/ui';
 import type { BuyerDto } from '../types/api';
 
 export function BuyersPage() {
@@ -39,6 +40,7 @@ export function BuyersPage() {
     enabled: isAdmin,
   });
   const exporters = allUsers.filter((u) => u.role === 'Exporter');
+  const buyerUsers = allUsers.filter((u) => u.role === 'Buyer');
   const buyers = pagedBuyers?.items ?? [];
 
   const openCreate = () => {
@@ -72,7 +74,7 @@ export function BuyersPage() {
         country: country.trim(),
         email: email.trim(),
         contact_person: contactPerson.trim() || null,
-        user_id: userId.trim() || null,
+        user_id: isAdmin ? (userId.trim() || null) : (editing?.user_id ?? null),
         ...(isAdmin ? { exporter_user_id: exporterUserId || null } : {}),
       };
       return editing
@@ -247,31 +249,40 @@ export function BuyersPage() {
             <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="orders@buyer.com" />
           </div>
           {isAdmin && (
-            <div>
-              <FieldLabel label="Owning Exporter" required={!editing} />
-              <Select
-                required={!editing}
-                value={exporterUserId}
-                onChange={(e) => setExporterUserId(e.target.value)}
-              >
-                <option value="">Select exporter...</option>
-                {exporters.map((ex) => (
-                  <option key={ex.id} value={ex.id}>
-                    {ex.name} ({ex.email})
-                  </option>
-                ))}
-              </Select>
-            </div>
+            <>
+              <div>
+                <FieldLabel label="Owning Exporter" required={!editing} />
+                <SearchableSelect
+                  required={!editing}
+                  value={exporterUserId}
+                  onChange={setExporterUserId}
+                  placeholder="Search and select exporter..."
+                  searchPlaceholder="Search exporter by name or email..."
+                  options={exporters.map((ex) => ({
+                    value: ex.id,
+                    label: ex.name,
+                    subtitle: ex.email,
+                    badge: 'Exporter',
+                  }))}
+                />
+              </div>
+              <div>
+                <FieldLabel label="Linked Buyer Portal Account (Optional)" />
+                <SearchableSelect
+                  value={userId}
+                  onChange={setUserId}
+                  placeholder="No linked portal login (click to choose)"
+                  searchPlaceholder="Search buyer user by name or email..."
+                  options={buyerUsers.map((bu) => ({
+                    value: bu.id,
+                    label: bu.name,
+                    subtitle: bu.email,
+                    badge: 'Buyer',
+                  }))}
+                />
+              </div>
+            </>
           )}
-          <div>
-            <FieldLabel label="Linked Buyer User ID (Optional)" />
-            <Input
-              value={userId}
-              onChange={(e) => setUserId(e.target.value)}
-              placeholder="Leave blank for unlinked buyer"
-              className="font-mono text-xs"
-            />
-          </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
             <Button type="submit" disabled={saveMutation.isPending}>

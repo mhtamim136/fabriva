@@ -7,6 +7,8 @@ import type { UserDto } from '../types/api';
 interface AuthContextValue {
   user: UserDto | null;
   loading: boolean;
+  sessionMessage: string | null;
+  clearSessionMessage: () => void;
   login: (email: string, password: string, totpCode?: string) => Promise<UserDto>;
   recoverTwoFactor: (email: string, password: string, recoveryCode: string) => Promise<{ user: UserDto; remaining_recovery_codes: number }>;
   logout: () => Promise<void>;
@@ -18,7 +20,10 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserDto | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionMessage, setSessionMessage] = useState<string | null>(null);
   const queryClient = useQueryClient();
+
+  const clearSessionMessage = useCallback(() => setSessionMessage(null), []);
 
   const refreshMe = useCallback(async () => {
     try {
@@ -32,8 +37,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => {
+    setUnauthorizedHandler((reason) => {
       setUser(null);
+      setSessionMessage(reason ?? 'Your session expired. Please sign in again.');
       queryClient.clear();
     });
     void refreshMe();
@@ -45,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password,
       totp_code: totpCode?.trim() || undefined,
     });
+    setSessionMessage(null);
     queryClient.clear();
     setUser(res.user);
     return res.user;
@@ -52,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const recoverTwoFactor = async (email: string, password: string, recoveryCode: string) => {
     const res = await authApi.recoverTwoFactor(email, password, recoveryCode.trim());
+    setSessionMessage(null);
     queryClient.clear();
     setUser(res.user);
     return { user: res.user, remaining_recovery_codes: res.remaining_recovery_codes };
@@ -61,13 +69,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await authApi.logout();
     } finally {
+      setSessionMessage(null);
       setUser(null);
       queryClient.clear();
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, recoverTwoFactor, logout, refreshMe }}>
+    <AuthContext.Provider value={{ user, loading, sessionMessage, clearSessionMessage, login, recoverTwoFactor, logout, refreshMe }}>
       {children}
     </AuthContext.Provider>
   );
