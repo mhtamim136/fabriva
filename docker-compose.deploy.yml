@@ -40,6 +40,10 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__DefaultConnection: ${DB_CONNECTION_STRING:?DB_CONNECTION_STRING is required}
       Database__AutoMigrate: ${AUTO_MIGRATE:-true}
+      Https__Enabled: ${HTTPS_ENABLED:-false}
+      ForwardedHeaders__Enabled: "true"
+      ForwardedHeaders__ForwardLimit: "1"
+      ForwardedHeaders__TrustedNetworks__0: ${TRUSTED_PROXY_NETWORK:-172.16.0.0/12}
       Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:8080}
       Seed__AllowDemoAccounts: ${SEED_ALLOW_DEMO_ACCOUNTS:-false}
       Ledger__Enabled: ${LEDGER_ENABLED:-true}

@@ -34,6 +34,8 @@ fabric-network/test-network/*.tar.gz
 # Logs & temporary files
 *.log
 *.tmp
+logs/
+backups/
 
 # Internal project planning documents
 final-project-plan-bangla.md

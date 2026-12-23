@@ -2,8 +2,10 @@ using ExportDocTrackerPlatform.BLL;
 using ExportDocTrackerPlatform.BLL.Services;
 using ExportDocTrackerPlatform.Middleware;
 using ExportDocTrackerPlatform.Services;
+using System.Net;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -62,6 +64,44 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
+var httpsEnabled = builder.Configuration.GetValue("Https:Enabled", false);
+var forwardedEnabled = builder.Configuration.GetValue("ForwardedHeaders:Enabled", true);
+if (forwardedEnabled)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = builder.Configuration.GetValue("ForwardedHeaders:ForwardLimit", 1);
+
+        var trustedProxies = builder.Configuration.GetSection("ForwardedHeaders:TrustedProxies").Get<string[]>() ?? [];
+        foreach (var proxy in trustedProxies)
+        {
+            if (IPAddress.TryParse(proxy.Trim(), out var ip))
+            {
+                options.KnownProxies.Add(ip);
+            }
+        }
+
+        var trustedNetworks = builder.Configuration.GetSection("ForwardedHeaders:TrustedNetworks").Get<string[]>() ?? [];
+        foreach (var network in trustedNetworks)
+        {
+            if (System.Net.IPNetwork.TryParse(network.Trim(), out var cidr))
+            {
+                options.KnownIPNetworks.Add(cidr);
+            }
+        }
+    });
+}
+
+if (httpsEnabled)
+{
+    builder.Services.AddHsts(options =>
+    {
+        options.MaxAge = TimeSpan.FromDays(365);
+        options.IncludeSubDomains = true;
+    });
+}
+
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddSession(options =>
 {
@@ -69,10 +109,24 @@ builder.Services.AddSession(options =>
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.Cookie.SecurePolicy = httpsEnabled ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
 });
 
 var app = builder.Build();
+
+if (forwardedEnabled)
+{
+    app.UseForwardedHeaders();
+}
+
+if (httpsEnabled)
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        app.UseHsts();
+    }
+    app.UseHttpsRedirection();
+}
 
 if (app.Environment.IsDevelopment())
 {
