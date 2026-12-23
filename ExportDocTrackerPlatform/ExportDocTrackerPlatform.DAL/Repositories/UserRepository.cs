@@ -87,6 +87,32 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
             return await query.FirstOrDefaultAsync(p => p.user_id == userId);
         }
 
+        public async Task<bool> RecordFailedLoginAttemptAtomicAsync(Guid userId, DateTime nowUtc, int maxAttempts, TimeSpan lockoutDuration)
+        {
+            var lockoutUntil = nowUtc.Add(lockoutDuration);
+            await _context.Database.ExecuteSqlInterpolatedAsync($@"
+UPDATE [Users]
+SET
+    [lockout_end_utc] = CASE
+        WHEN [failed_login_attempts] + 1 >= {maxAttempts} THEN {lockoutUntil}
+        ELSE [lockout_end_utc]
+    END,
+    [failed_login_attempts] = CASE
+        WHEN [failed_login_attempts] + 1 >= {maxAttempts} THEN 0
+        ELSE [failed_login_attempts] + 1
+    END
+WHERE [id] = {userId}
+  AND ([lockout_end_utc] IS NULL OR [lockout_end_utc] <= {nowUtc});");
+
+            var lockoutEnd = await _context.Users
+                .AsNoTracking()
+                .Where(u => u.id == userId)
+                .Select(u => u.lockout_end_utc)
+                .FirstOrDefaultAsync();
+
+            return lockoutEnd.HasValue && lockoutEnd.Value > nowUtc;
+        }
+
         public async Task SaveChangesAsync()
         {
             await _context.SaveChangesAsync();

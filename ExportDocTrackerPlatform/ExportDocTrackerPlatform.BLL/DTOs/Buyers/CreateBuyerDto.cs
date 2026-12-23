@@ -6,6 +6,8 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Buyers
     {
         public Guid? user_id { get; set; }
 
+        public Guid? exporter_user_id { get; set; }
+
         [Required(ErrorMessage = "Buyer name is required")]
         [StringLength(150, MinimumLength = 2, ErrorMessage = "Buyer name must be between 2 and 150 characters")]
         [RegularExpression(@".*\S.*", ErrorMessage = "Buyer name cannot be whitespace only")]

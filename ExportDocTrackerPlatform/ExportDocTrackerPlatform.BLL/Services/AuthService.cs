@@ -167,12 +167,17 @@ namespace ExportDocTrackerPlatform.BLL.Services
                 "Login successful.");
         }
 
-        public async Task<ServiceResult<TwoFactorSetupResponseDto>> SetupTwoFactorAsync(Guid userId)
+        public async Task<ServiceResult<TwoFactorSetupResponseDto>> SetupTwoFactorAsync(Guid userId, TwoFactorSetupDto dto)
         {
             var user = await _userRepository.GetByIdAsync(userId, includeProfile: false, asNoTracking: false);
             if (user == null)
             {
                 return ServiceResult<TwoFactorSetupResponseDto>.Fail(ServiceStatusCodes.NotFound, "User not found.");
+            }
+
+            if (_passwordHasher.VerifyHashedPassword(user, user.password, dto.password) == PasswordVerificationResult.Failed)
+            {
+                return ServiceResult<TwoFactorSetupResponseDto>.Fail(ServiceStatusCodes.Unauthorized, "Current password is incorrect.");
             }
 
             if (user.two_factor_enabled)
@@ -205,6 +210,11 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (user == null)
             {
                 return ServiceResult<TwoFactorEnableResultDto>.Fail(ServiceStatusCodes.NotFound, "User not found.");
+            }
+
+            if (_passwordHasher.VerifyHashedPassword(user, user.password, dto.password) == PasswordVerificationResult.Failed)
+            {
+                return ServiceResult<TwoFactorEnableResultDto>.Fail(ServiceStatusCodes.Unauthorized, "Current password is incorrect.");
             }
 
             if (user.two_factor_enabled)
@@ -294,30 +304,32 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return ServiceResult<bool>.Success(true, ServiceStatusCodes.Ok, "Two-factor authentication disabled.");
         }
 
-        public async Task<ServiceResult<bool>> RecoverTwoFactorAsync(TwoFactorRecoverDto dto)
+        public async Task<ServiceResult<LoginResultDto>> RecoverTwoFactorAsync(TwoFactorRecoverDto dto)
         {
             var normalizedEmail = dto.email.Trim().ToLowerInvariant();
-            var user = await _userRepository.GetByEmailAsync(normalizedEmail, includeProfile: false, asNoTracking: false);
+            var user = await _userRepository.GetByEmailAsync(normalizedEmail, includeProfile: true, asNoTracking: false);
             if (user == null)
             {
-                return ServiceResult<bool>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email, password, or recovery code.");
+                return ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email, password, or recovery code.");
             }
 
             var now = DateTime.UtcNow;
             if (user.lockout_end_utc.HasValue && user.lockout_end_utc.Value > now)
             {
-                return ServiceResult<bool>.Fail(ServiceStatusCodes.Locked, "Account is temporarily locked. Please try again later.");
+                return ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Locked, "Account is temporarily locked. Please try again later.");
             }
 
             if (_passwordHasher.VerifyHashedPassword(user, user.password, dto.password) == PasswordVerificationResult.Failed)
             {
-                await RecordFailedAttemptAsync(user, now);
-                return ServiceResult<bool>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email, password, or recovery code.");
+                var locked = await RecordFailedAttemptAsync(user, now);
+                return locked
+                    ? ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Locked, "Account is temporarily locked. Please try again later.")
+                    : ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email, password, or recovery code.");
             }
 
             if (!user.two_factor_enabled || string.IsNullOrWhiteSpace(user.two_factor_recovery_codes_hash))
             {
-                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "No recovery codes are available for this account.");
+                return ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.BadRequest, "No recovery codes are available for this account.");
             }
 
             List<string> storedHashes;
@@ -327,7 +339,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             }
             catch
             {
-                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "Stored recovery codes are unreadable. Contact an Admin to reset 2FA.");
+                return ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.BadRequest, "Stored recovery codes are unreadable. Contact an Admin to reset 2FA.");
             }
 
             var candidateHash = HashRecoveryCode(dto.recovery_code);
@@ -338,19 +350,30 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
             if (matchIndex < 0)
             {
-                await RecordFailedAttemptAsync(user, now);
-                return ServiceResult<bool>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email, password, or recovery code.");
+                var locked = await RecordFailedAttemptAsync(user, now);
+                return locked
+                    ? ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Locked, "Account is temporarily locked. Please try again later.")
+                    : ServiceResult<LoginResultDto>.Fail(ServiceStatusCodes.Unauthorized, "Invalid email, password, or recovery code.");
             }
 
-            user.two_factor_enabled = false;
-            user.totp_secret_protected = null;
-            user.totp_pending_secret_protected = null;
-            user.two_factor_recovery_codes_hash = null;
+            // One-time login only: consume this single code and KEEP 2FA enabled.
+            storedHashes.RemoveAt(matchIndex);
+            user.two_factor_recovery_codes_hash = JsonSerializer.Serialize(storedHashes);
             user.failed_login_attempts = 0;
             user.lockout_end_utc = null;
             await _userRepository.SaveChangesAsync();
 
-            return ServiceResult<bool>.Success(true, ServiceStatusCodes.Ok, "2FA recovered and disabled using a one-time recovery code. Please sign in and re-enable 2FA.");
+            var userDto = _mapper.Map<UserDto>(user);
+            return ServiceResult<LoginResultDto>.Success(
+                new LoginResultDto
+                {
+                    requires_two_factor = false,
+                    remaining_recovery_codes = storedHashes.Count,
+                    message = $"Signed in using a one-time recovery code. 2FA remains enabled ({storedHashes.Count} recovery code(s) left).",
+                    user = userDto
+                },
+                ServiceStatusCodes.Ok,
+                $"Signed in using a one-time recovery code. 2FA remains enabled ({storedHashes.Count} recovery code(s) left).");
         }
 
         public async Task<ServiceResult<bool>> AdminResetTwoFactorAsync(Guid targetUserId)
@@ -395,19 +418,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
         }
 
-        private async Task<bool> RecordFailedAttemptAsync(User user, DateTime now)
-        {
-            user.failed_login_attempts += 1;
-            var locked = false;
-            if (user.failed_login_attempts >= MaxFailedLoginAttempts)
-            {
-                user.lockout_end_utc = now.Add(LockoutDuration);
-                user.failed_login_attempts = 0;
-                locked = true;
-            }
-
-            await _userRepository.SaveChangesAsync();
-            return locked;
-        }
+        private Task<bool> RecordFailedAttemptAsync(User user, DateTime now) =>
+            _userRepository.RecordFailedLoginAttemptAtomicAsync(user.id, now, MaxFailedLoginAttempts, LockoutDuration);
     }
 }

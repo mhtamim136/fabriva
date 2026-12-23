@@ -2,6 +2,12 @@ using System.ComponentModel.DataAnnotations;
 
 namespace ExportDocTrackerPlatform.BLL.DTOs.Auth
 {
+    public class TwoFactorSetupDto
+    {
+        [Required(ErrorMessage = "Current password is required")]
+        public string password { get; set; } = string.Empty;
+    }
+
     public class TwoFactorSetupResponseDto
     {
         public string secret { get; set; } = string.Empty;
@@ -11,6 +17,9 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Auth
 
     public class TwoFactorCodeDto
     {
+        [Required(ErrorMessage = "Current password is required")]
+        public string password { get; set; } = string.Empty;
+
         [Required(ErrorMessage = "Verification code is required")]
         [RegularExpression(@"^\d{6}$", ErrorMessage = "Verification code must be 6 digits")]
         public string code { get; set; } = string.Empty;
@@ -50,6 +59,7 @@ namespace ExportDocTrackerPlatform.BLL.DTOs.Auth
     {
         public bool requires_two_factor { get; set; }
         public string? message { get; set; }
+        public int? remaining_recovery_codes { get; set; }
         public ExportDocTrackerPlatform.BLL.DTOs.Users.UserDto? user { get; set; }
     }
 }

@@ -11,6 +11,7 @@ namespace ExportDocTrackerPlatform.DAL.Repositories
         Task<bool> ExistsByEmailAsync(string normalizedEmail);
         Task AddAsync(User user);
         Task<UserProfile?> GetProfileByUserIdAsync(Guid userId, bool asNoTracking = true);
+        Task<bool> RecordFailedLoginAttemptAtomicAsync(Guid userId, DateTime nowUtc, int maxAttempts, TimeSpan lockoutDuration);
         Task SaveChangesAsync();
     }
 }

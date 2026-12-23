@@ -15,6 +15,7 @@ obj/
 appsettings.Development.json
 .env
 .env.*
+!.env.example
 !.env.deploy.example
 dp-keys/
 

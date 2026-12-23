@@ -47,6 +47,25 @@ namespace ExportDocTrackerPlatform.BLL.Services
             {
                 return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only Admin can link a login user to a buyer.");
             }
+            if (dto.exporter_user_id.HasValue && currentUser.role != UserRole.Admin)
+            {
+                return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only Admin can assign a buyer to a specific exporter.");
+            }
+
+            Guid? ownerExporterId = currentUser.id;
+            if (currentUser.role == UserRole.Admin)
+            {
+                if (!dto.exporter_user_id.HasValue || dto.exporter_user_id.Value == Guid.Empty)
+                {
+                    return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.BadRequest, "Admin must specify a valid exporter_user_id when creating a buyer.");
+                }
+                var exporterCheck = await ValidateExporterOwnerAsync(dto.exporter_user_id.Value);
+                if (!exporterCheck.IsSuccess)
+                {
+                    return ServiceResult<BuyerDto>.Fail(exporterCheck.StatusCode, exporterCheck.Message!);
+                }
+                ownerExporterId = dto.exporter_user_id.Value;
+            }
 
             var userValidation = await ValidateLinkedUserAsync(dto.user_id, excludeBuyerId: null);
             if (!userValidation.IsSuccess)
@@ -56,7 +75,7 @@ namespace ExportDocTrackerPlatform.BLL.Services
 
             var buyer = _mapper.Map<Buyer>(dto);
             buyer.id = Guid.NewGuid();
-            buyer.exporter_user_id = currentUser.id;
+            buyer.exporter_user_id = ownerExporterId;
             buyer.name = normalizedName;
             buyer.country = normalizedCountry;
             buyer.email = dto.email.Trim().ToLowerInvariant();
@@ -145,6 +164,19 @@ namespace ExportDocTrackerPlatform.BLL.Services
             {
                 return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only Admin can change or remove a buyer's linked login user.");
             }
+            if (dto.exporter_user_id.HasValue && dto.exporter_user_id != buyer.exporter_user_id)
+            {
+                if (currentUser.role != UserRole.Admin)
+                {
+                    return ServiceResult<BuyerDto>.Fail(ServiceStatusCodes.Forbidden, "Forbidden: only Admin can reassign a buyer's owning exporter.");
+                }
+                var exporterCheck = await ValidateExporterOwnerAsync(dto.exporter_user_id.Value);
+                if (!exporterCheck.IsSuccess)
+                {
+                    return ServiceResult<BuyerDto>.Fail(exporterCheck.StatusCode, exporterCheck.Message!);
+                }
+                buyer.exporter_user_id = dto.exporter_user_id.Value;
+            }
 
             var userValidation = await ValidateLinkedUserAsync(dto.user_id, excludeBuyerId: id);
             if (!userValidation.IsSuccess)
@@ -190,6 +222,27 @@ namespace ExportDocTrackerPlatform.BLL.Services
             if (alreadyLinked)
             {
                 return ServiceResult<bool>.Fail(ServiceStatusCodes.Conflict, "This user is already linked to another buyer.");
+            }
+
+            return ServiceResult<bool>.Success(true);
+        }
+
+        private async Task<ServiceResult<bool>> ValidateExporterOwnerAsync(Guid exporterUserId)
+        {
+            if (exporterUserId == Guid.Empty)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "Invalid exporter_user_id.");
+            }
+
+            var ownerUser = await _userRepository.GetByIdAsync(exporterUserId, includeProfile: false, asNoTracking: true);
+            if (ownerUser == null)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.NotFound, "Owning exporter user not found.");
+            }
+
+            if (ownerUser.role != UserRole.Exporter)
+            {
+                return ServiceResult<bool>.Fail(ServiceStatusCodes.BadRequest, "exporter_user_id must belong to a user with the Exporter role.");
             }
 
             return ServiceResult<bool>.Success(true);

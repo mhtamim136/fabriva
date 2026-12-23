@@ -72,7 +72,7 @@ namespace ExportDocTrackerPlatform.Controllers
 
         [HttpPost("2fa/setup")]
         [SessionAuthorizer]
-        public async Task<IActionResult> SetupTwoFactor()
+        public async Task<IActionResult> SetupTwoFactor([FromBody] TwoFactorSetupDto dto)
         {
             var currentUser = await _currentUserService.GetCurrentUserAsync();
             if (currentUser == null)
@@ -80,7 +80,7 @@ namespace ExportDocTrackerPlatform.Controllers
                 return Unauthorized(new { message = "Unauthorized" });
             }
 
-            var result = await _authService.SetupTwoFactorAsync(currentUser.id);
+            var result = await _authService.SetupTwoFactorAsync(currentUser.id, dto);
             if (!result.IsSuccess)
             {
                 return StatusCode(result.StatusCode, new { message = result.Message });
@@ -129,7 +129,18 @@ namespace ExportDocTrackerPlatform.Controllers
                 return StatusCode(result.StatusCode, new { message = result.Message });
             }
 
-            return Ok(new { message = result.Message, two_factor_enabled = false });
+            var user = result.Data!.user!;
+            HttpContext.Session.Clear();
+            HttpContext.Session.SetString("userId", user.id.ToString());
+            HttpContext.Session.SetString("email", user.email);
+            HttpContext.Session.SetString("role", user.role.ToString());
+
+            return Ok(new
+            {
+                message = result.Message,
+                user,
+                remaining_recovery_codes = result.Data.remaining_recovery_codes
+            });
         }
 
         [HttpPost("/api/admin/users/{id}/reset-2fa")]
