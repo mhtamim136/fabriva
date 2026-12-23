@@ -222,13 +222,11 @@ export function OrdersPage() {
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 text-[11px] font-medium text-slate-500 border-b border-slate-200">
               <tr>
-                <th className="px-3 py-2.5 whitespace-nowrap">Order #</th>
+                <th className="px-3 py-2.5 whitespace-nowrap">Order / Date</th>
                 <th className="px-3 py-2.5">Buyer</th>
                 <th className="px-3 py-2.5">Banks</th>
                 <th className="px-3 py-2.5">Merchandise</th>
-                <th className="px-3 py-2.5 text-right whitespace-nowrap">Qty</th>
-                <th className="px-3 py-2.5 text-right whitespace-nowrap">Value</th>
-                <th className="px-3 py-2.5 text-center whitespace-nowrap">Booked</th>
+                <th className="px-3 py-2.5 text-right whitespace-nowrap">Value / Qty</th>
                 <th className="px-3 py-2.5 text-center whitespace-nowrap">Status</th>
                 {canMutate && <th className="px-3 py-2.5 text-right whitespace-nowrap">Action</th>}
               </tr>
@@ -236,34 +234,32 @@ export function OrdersPage() {
             <tbody className="divide-y divide-slate-200">
               {isLoading ? (
                 <tr>
-                  <td colSpan={canMutate ? 9 : 8} className="px-3 py-6 text-slate-500">Loading export orders...</td>
+                  <td colSpan={canMutate ? 7 : 6} className="px-3 py-6 text-slate-500">Loading export orders...</td>
                 </tr>
               ) : visible.length === 0 ? (
                 <tr>
-                  <td colSpan={canMutate ? 9 : 8} className="px-3 py-6 text-slate-500">No export orders match this filter.</td>
+                  <td colSpan={canMutate ? 7 : 6} className="px-3 py-6 text-slate-500">No export orders match this filter.</td>
                 </tr>
               ) : (
                 visible.map((o) => {
                   const locked = o.status === 'Shipped' || o.status === 'Delivered';
                   return (
                     <tr key={o.id} className="hover:bg-slate-50/70">
-                      <td className="px-3 py-2.5 font-mono font-medium text-slate-900 whitespace-nowrap">{o.order_number}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <div className="font-mono font-medium text-slate-900">{o.order_number}</div>
+                        <div className="text-[11px] text-slate-400">{formatDate(o.order_date)}</div>
+                      </td>
                       <td className="px-3 py-2.5 text-slate-700 font-medium max-w-[140px] truncate" title={o.buyer_name}>{o.buyer_name}</td>
-                      <td className="px-3 py-2.5 text-slate-600 max-w-[150px]">
+                      <td className="px-3 py-2.5 text-slate-600 max-w-[155px]">
                         <div className="font-medium text-slate-800 truncate" title={o.advising_bank_name || 'Unassigned'}>{o.advising_bank_name || 'Unassigned'}</div>
                         {o.issuing_bank_name && (
                           <div className="text-[11px] text-slate-400 truncate" title={o.issuing_bank_name}>LC: {o.issuing_bank_name}</div>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 text-slate-600 max-w-[150px] truncate" title={o.product_description}>{o.product_description}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums text-slate-700 whitespace-nowrap">
-                        {o.quantity.toLocaleString()}
-                      </td>
-                      <td className="px-3 py-2.5 text-right tabular-nums font-medium text-slate-900 whitespace-nowrap">
-                        {formatCurrency(o.total_amount)}
-                      </td>
-                      <td className="px-3 py-2.5 text-center text-slate-500 whitespace-nowrap">
-                        {formatDate(o.order_date)}
+                      <td className="px-3 py-2.5 text-slate-600 max-w-[160px] truncate" title={o.product_description}>{o.product_description}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
+                        <div className="font-medium text-slate-900">{formatCurrency(o.total_amount)}</div>
+                        <div className="text-[11px] text-slate-400">{o.quantity.toLocaleString()} pcs</div>
                       </td>
                       <td className="px-3 py-2.5 text-center whitespace-nowrap">
                         <StatusBadge value={o.status} />

@@ -272,21 +272,23 @@ export function DocumentSlotCard({
             </Button>
           )}
 
-          {canAttest && (
+          {canAttest && activeDoc && (
             <>
-              <Button
-                size="sm"
-                variant="success"
-                disabled={busyAction || hasDiscrepancy}
-                title={hasDiscrepancy ? 'Resolve discrepancy or obtain buyer waiver first' : undefined}
-                onClick={onAttest}
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Approve
-              </Button>
+              {activeDoc.attest_status !== 'Attested' && (
+                <Button
+                  size="sm"
+                  variant="success"
+                  disabled={busyAction || hasDiscrepancy}
+                  title={hasDiscrepancy ? 'Resolve discrepancy or obtain buyer waiver first' : undefined}
+                  onClick={onAttest}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Approve
+                </Button>
+              )}
               <Button size="sm" variant="danger" disabled={busyAction} onClick={onReject}>
                 <XCircle className="h-3.5 w-3.5" />
-                Reject
+                {activeDoc.attest_status === 'Attested' ? 'Revoke' : 'Reject'}
               </Button>
             </>
           )}
